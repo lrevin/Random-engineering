@@ -538,6 +538,9 @@ const DOMAIN_ART: Record<string, { color: string; deep: string; art: () => React
 };
 
 /** 분야 아이콘 (색 타일). 모르는 분야면 회색 타일 */
+/** 분야 대표 색 (분야 지도 구역 색) */
+export const domainColor = (id: string) => ({ color: DOMAIN_ART[id]?.color ?? "#857f74", deep: DOMAIN_ART[id]?.deep ?? "#5e594f" });
+
 export function DomainIcon({ id, size = 28, style }: { id: string; size?: number; style?: StyleProp<ViewStyle> }) {
   const d = DOMAIN_ART[id];
   const color = d?.color ?? "#857f74";

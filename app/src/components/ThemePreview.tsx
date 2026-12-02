@@ -49,3 +49,33 @@ export function ThemePreview({ p }: { p: Palette }) {
   );
 }
 
+/** 작은 미리 보기: 정사각형 테마 칸 위쪽에 들어가는 미니 슬롯머신 + 버튼 */
+export function ThemePreviewMini({ p }: { p: Palette }) {
+  const dot = (col: string, i: number) => <View key={i} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: col }} />;
+  const reel = (col: string, i: number) => <View key={i} style={{ flex: 1, height: 13, borderRadius: 4, backgroundColor: col, opacity: 0.92 }} />;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ ...grad(p.bg, p.grad.bg), flex: 1, borderRadius: radius.md, borderWidth: 1, borderColor: p.line, overflow: "hidden",
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 8, paddingVertical: 4 }}
+    >
+      <View style={{ width: 46, height: 54, borderRadius: 10, ...grad(p.slot, p.grad.hero), borderBottomWidth: 4, borderBottomColor: p.slotEdge, padding: 4, gap: 3 }}>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 4 }}>{[p.gold, p.accent, p.gold].map(dot)}</View>
+        <View style={{ flex: 1, borderRadius: 7, backgroundColor: p.slotWindow, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 4 }}>
+          {[p.gold, p.accent, p.gold].map(reel)}
+        </View>
+      </View>
+      <View style={{ flex: 1, maxWidth: 60, gap: 6 }}>
+        <View style={{ backgroundColor: p.paper, borderRadius: 7, borderWidth: 1, borderColor: p.line, borderBottomWidth: 2, borderBottomColor: p.paperEdge, padding: 6, gap: 4 }}>
+          <View style={{ height: 4, width: "80%", borderRadius: 2, backgroundColor: p.ink, opacity: 0.8 }} />
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: p.chip, overflow: "hidden" }}>
+            <View style={{ width: "64%", height: "100%", backgroundColor: p.success }} />
+          </View>
+        </View>
+        <View style={{ ...grad(p.accent, p.grad.accent), height: 16, borderRadius: 7, borderBottomWidth: 2, borderBottomColor: p.accentDeep }} />
+      </View>
+    </View>
+  );
+}
+

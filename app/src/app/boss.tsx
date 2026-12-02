@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BossArt, type BossMood } from "@/components/BossArt";
+import { BOSS_RATIO, BossArt, bossImage, type BossMood } from "@/components/BossArt";
 import { Icon } from "@/components/Icon";
 import { ThemePreview } from "@/components/ThemePreview";
 import { Btn, Row, T } from "@/components/ui";
@@ -105,7 +105,7 @@ export default function Boss() {
       Animated.timing(pop, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
     if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    if (final) { setMood("down"); if (moodTimer.current) clearTimeout(moodTimer.current); } else setMoodFor("hit", 520);
+    if (final) { setMood("down"); if (moodTimer.current) clearTimeout(moodTimer.current); } else setMoodFor("hit", 900);
   };
   /** 비웃음: 통통 튀며 웃음 + 말풍선 */
   const playLaugh = () => {
@@ -167,8 +167,9 @@ export default function Boss() {
         ],
       }}>
         <BossArt size={size} mood={mood} />
-        {/* 맞을 때 번쩍 */}
-        <Animated.View pointerEvents="none" style={{ position: "absolute", left: size * 0.22, right: size * 0.22, top: size * 0.15, bottom: size * 0.08, borderRadius: 18, backgroundColor: "#ffffff", opacity: flash }} />
+        {/* 맞을 때 번쩍 (보스 모양 그대로 하얗게) */}
+        <Animated.Image source={bossImage(mood)} resizeMode="contain"
+          style={{ position: "absolute", left: 0, top: 0, width: size, height: size * BOSS_RATIO, tintColor: "#ffffff", opacity: flash }} />
       </Animated.View>
       {/* 데미지 숫자 · 웃음 말풍선 */}
       {bubble === "hit" ? (
@@ -205,7 +206,7 @@ export default function Boss() {
             <T size={24} weight="bold" style={{ color: INK }}>오답 보스전</T>
             {close}
           </Row>
-          {bossView(Math.round(Math.max(120, Math.min(220, height * 0.2))))}
+          {bossView(Math.round(Math.max(150, Math.min(280, height * 0.27))))}
           {info?.interests.length ? (
             <Row gap={6} style={{ justifyContent: "center" }}>
               {info.interests.slice(0, 4).map((id) => (
@@ -265,7 +266,7 @@ export default function Boss() {
       <SafeAreaView style={{ flex: 1, backgroundColor: "#160409", experimental_backgroundImage: BG }} edges={["top", "bottom"]}>
         <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
           <Row style={{ justifyContent: "flex-end" }}>{close}</Row>
-          <BossArt size={Math.round(Math.max(120, Math.min(200, height * 0.2)))} mood={won ? "down" : "laugh"} />
+          <BossArt size={Math.round(Math.max(150, Math.min(250, height * 0.25)))} mood={won ? "down" : "laugh"} />
           <T size={28} weight="bold" center style={{ color: INK }}>{won ? "보스 처치!" : "보스가 버텼어요"}</T>
           <T size={14} center style={{ color: SUB }}>
             {won ? `체력 ${run.playerHp}을 남기고 이겼어요.` : `${run.position}문제까지 버텼어요. 틀린 문제를 복습하고 다음 주에 다시 도전해요.`}
@@ -299,7 +300,7 @@ export default function Boss() {
   const misses = shown ? Math.round((100 - shown.playerHp) / PLAYER_HIT) : 0;
   const needNext = !!last && (!last.correct || last.status !== "issued");
   // 틀려서 해설이 나오면 보스를 조금 더 작게 (해설 · 다음 버튼 자리)
-  const fightBoss = Math.round(Math.max(88, Math.min(150, height * (needNext ? 0.12 : 0.16))));
+  const fightBoss = Math.round(Math.max(110, Math.min(190, height * (needNext ? 0.15 : 0.2))));
   const next = () => { setRun(last); setLast(null); setPicked(null); };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#160409", experimental_backgroundImage: BG }} edges={["top", "bottom"]}>
