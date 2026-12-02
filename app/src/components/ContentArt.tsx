@@ -6,7 +6,7 @@ import { radius } from "@/theme";
  * 콘텐츠 탭 버튼 그림 (직접 그린 SVG, 64×64 칸).
  * 작은 아이콘을 칸 가운데 띄우던 것을 칸을 꽉 채우는 큰 그림 + 버튼마다 다른 바탕색으로 바꿈.
  */
-export type ContentArtName = "ranking" | "battle" | "team" | "boss" | "speed";
+export type ContentArtName = "ranking" | "battle" | "team" | "boss" | "speed" | "exam";
 
 const INK = "#1b1f33";
 /** 바탕: 테마와 상관없이 잘 보이도록 그림마다 고정 그라데이션 */
@@ -16,6 +16,7 @@ const TILE: Record<ContentArtName, [string, string]> = {
   team: ["#cfe5ff", "#6aa8ee"],
   boss: ["#4a0d18", "#14040a"],
   speed: ["#fff1b8", "#ffb000"],
+  exam: ["#d6f5e0", "#4cbf7a"],
 };
 
 function Ranking() {
@@ -144,7 +145,35 @@ function Speed() {
   );
 }
 
-const ART: Record<ContentArtName, () => React.JSX.Element> = { ranking: Ranking, battle: Battle, team: Team, boss: Boss, speed: Speed };
+/** 모의고사: 답안지 + 체크 + 동그라미 친 점수 + 연필 */
+function Exam() {
+  return (
+    <G>
+      {/* 답안지 */}
+      <Path d="M10 6 h34 l8 8 v44 q0 2 -2 2 h-40 q-2 0 -2 -2 v-50 q0 -2 2 -2 z" fill="#fffaf0" stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
+      <Path d="M44 6 v8 h8" fill="#f2e6ce" stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />
+      {/* 문항 줄 + 체크 */}
+      {[20, 30, 40].map((y) => (
+        <G key={y}>
+          <Path d={`M15 ${y} l3 3 5 -6`} stroke="#43a35c" strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d={`M27 ${y} h15`} stroke="#c9ccd6" strokeWidth={2.6} strokeLinecap="round" />
+        </G>
+      ))}
+      {/* 점수 동그라미 */}
+      <Ellipse cx={22} cy={51} rx={8} ry={5.5} fill="none" stroke="#e0453a" strokeWidth={2.4} />
+      <Path d="M18.5 51 h7" stroke="#e0453a" strokeWidth={2} strokeLinecap="round" />
+      {/* 연필 */}
+      <G transform="rotate(40 46 40)">
+        <Rect x={42} y={20} width={8} height={28} rx={1.5} fill="#f7b500" stroke={INK} strokeWidth={2.2} />
+        <Rect x={42} y={18} width={8} height={5} rx={1.5} fill="#f08a9a" stroke={INK} strokeWidth={2} />
+        <Path d="M42 48 l4 8 4 -8 z" fill="#ffd9b3" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+        <Path d="M45 54 l1 2 1 -2 z" fill={INK} />
+      </G>
+    </G>
+  );
+}
+
+const ART: Record<ContentArtName, () => React.JSX.Element> = { ranking: Ranking, battle: Battle, team: Team, boss: Boss, speed: Speed, exam: Exam };
 
 /** 버튼 왼쪽 그림 칸 (바탕색 + 그림) */
 export function ContentArt({ name, size = 76 }: { name: ContentArtName; size?: number }) {

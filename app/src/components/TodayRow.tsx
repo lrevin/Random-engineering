@@ -18,7 +18,7 @@ import { Badge, Btn, levelTone, T, tap } from "./ui";
 import { TierBadge } from "./Rank";
 
 /** 홈의 세 칸: 퀘스트 · 오늘의 주제 · 오늘의 복습 */
-export function TodayRow() {
+export function TodayRow({ compact }: { compact?: boolean } = {}) {
   const { mode, catalogVersion, records, active, setActive, prefs, premium, questClaims, claimQuest, uid } = useApp();
   const c = useColors();
   const day = new Date().toDateString();
@@ -67,14 +67,15 @@ export function TodayRow() {
 
 
   const tile = (pressed: boolean, hot: boolean) => ({
-    flex: 1, alignItems: "center" as const, gap: 2, paddingVertical: 10, paddingHorizontal: 6,
+    flex: 1, alignItems: "center" as const, gap: 2, paddingVertical: compact ? 6 : 10, paddingHorizontal: 6,
     borderRadius: radius.md, borderWidth: 1, borderColor: hot ? c.accent : c.line, backgroundColor: c.paper,
     ...raised(hot ? c.accentDeep : c.paperEdge, pressed, 3), ...(!pressed ? shadow(c, 1) : null),
   });
   /** 세 칸 모양을 똑같이: 그림 · 이름 · 값 · 아래 한 줄 */
   const body = (icon: ReactNode, label: string, value: string, sub: string, subColor: "accent" | "success" | "muted" | "ink2", gear?: boolean, lines = 1) => (
     <>
-      <View style={{ height: 32, justifyContent: "center" }}>{icon}</View>
+      {/* 세로가 짧은 폰은 그림을 줄여 슬롯머신 자리를 확보 */}
+      <View style={{ height: compact ? 22 : 32, justifyContent: "center", transform: [{ scale: compact ? 0.7 : 1 }] }}>{icon}</View>
       <T size={11} color="muted" numberOfLines={1}>{label}</T>
       {lines > 1 ? (
         // 한글은 글자 단위로 줄이 바뀌어서, 단어 단위로 끊기게 단어마다 따로 놓음 (최대 lines줄)

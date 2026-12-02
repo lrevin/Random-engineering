@@ -4,7 +4,7 @@ import * as Crypto from "expo-crypto";
 import {topicById} from "@/data";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState as RNAppState } from "react-native";
-import { BATTLE_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_FREEZES, monthKey, planStreakRescue, PREMIUM_BONUS_GEARS, refillTickets, RESTORE_COST_PER_DAY, type StreakRescue, type Tickets } from "./economy";
+import { BATTLE_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_FREEZES, freezeTodayBlock, monthKey, planStreakRescue, PREMIUM_BONUS_GEARS, refillTickets, RESTORE_COST_PER_DAY, type StreakRescue, type Tickets } from "./economy";
 import { AD_DAILY_LIMIT, AD_REWARD } from "./ads";
 import { clearAllLocalData, LOCAL_KEYS } from "./local-data";
 import { resetBoost, applyServerBoost } from "./booster";
@@ -87,11 +87,15 @@ interface AppStateValue {
   freezes: number;
   keptDays: string[];
   buyFreeze(): Promise<boolean>;
-  /** 앱을 열었을 때 끊긴 연속 기록 안내 (보호권 자동 사용 결과 + 톱니바퀴 복구 제안) */
+  /** 오늘 공부를 못 할 것 같을 때 보호권 1개로 오늘을 미리 지킴 */
+  freezeToday(): Promise<boolean>;
+  /** 빠진 날(최대 이틀)을 보호권으로 지킴 */
+  protectStreak(): Promise<boolean>;
+  /** 앱을 열었을 때 끊기기 직전인 연속 기록 안내 (보호권을 쓸지 묻고, 모자라면 톱니바퀴 복구 제안) */
   rescue: StreakRescue | null;
   restoreStreak(): Promise<boolean>;
   dismissRescue(): void;
-  /** 개발용: 연속 기록 복구 창 미리 보기 (어제·그제를 빠진 날로) */
+  /** 개발용: 연속 기록 복구 창 미리 보기 (어제·그제를 빠진 날로, 가진 보호권만큼 보호권으로) */
   devPreviewRescue(): void;
   /** 개발용: 어제까지 7일 연속으로 공부한 기록을 넣음 (복습 · 연속 기록 보상 · 업적 점검용) */
   devSeedRecords(topicIds: string[]): void;
@@ -259,7 +263,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {const value=await mysqlAuth.walletOperation(request.id,action,payload);if(ownerRef.current!==owner)return false;applyWallet(value);await AsyncStorage.removeItem(key);setWalletNotice("");return true;}
       catch(e){if(e instanceof AuthApiError&&e.status>=400&&e.status<500)await AsyncStorage.removeItem(key);throw e;}
     }).catch((e:unknown)=>{
-      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 모의고사를 무제한 이용할 수 있어요.',premium_required:'뽑공 프리미엄 전용이에요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.',no_premium_ticket:'사용할 프리미엄 티켓이 없어요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
+      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 모의고사를 무제한 이용할 수 있어요.',premium_required:'뽑공 프리미엄 전용이에요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.',no_premium_ticket:'사용할 프리미엄 티켓이 없어요.',no_freeze:'보호권이 없어요.',already_studied:'오늘은 이미 공부했어요.',already_kept:'오늘은 이미 보호권으로 지켰어요.',streak_gap:'빠진 날부터 먼저 지켜야 해요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
     });walletQueue.current=run;return run;
   }, [applyWallet]);
   const assetOperation=useCallback(async(action:string,payload:Record<string,unknown>)=>{
@@ -632,27 +636,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     writeJSON(K.kept, next);
   }, []);
 
-  /** 앱을 열 때: 빠진 날에 보호권을 자동으로 쓰고, 모자라면 톱니바퀴 복구를 제안 (복구 제안은 하루 한 번) */
+  /**
+   * 앱을 열 때 (듀오링고 방식): 어제까지 하루 이틀이 비었으면 보호권을 쓸지 물어봄 (자동으로 쓰지 않음, 하루 한 번).
+   * 사흘 이상 비었으면(tooLate) 묻지 않고 연속 기록은 처음부터 시작.
+   */
   const checkStreak = useCallback(async () => {
-    if(mode==="user"){
-      const ok=await remoteWallet('check_streak');
-      if(ok){const plan=planStreakRescue(recordsRef.current,keptRef.current,freezesRef.current),today=dateKey(new Date());if(plan&&!plan.tooLate&&(await readJSON<string>(K.rescueAsked,""))!==today){await writeJSON(K.rescueAsked,today);setRescue(plan);}}
-      return;
-    }
+    if (mode === "user") await refreshWallet().catch(() => {});
     const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
     if (!plan || plan.tooLate) return;
-    const today = new Date().toDateString();
-    if (!plan.auto.length && (await readJSON<string>(K.rescueAsked, "")) === today) return;
-    if (plan.auto.length) {
-      saveKept(plan.auto);
-      const left = freezesRef.current - plan.auto.length;
-      freezesRef.current = left;
-      setFreezes(left);
-      writeJSON(K.freezes, left);
-    }
-    writeJSON(K.rescueAsked, today);
+    const today = dateKey(new Date());
+    if ((await readJSON<string>(K.rescueAsked, "")) === today) return;
+    await writeJSON(K.rescueAsked, today);
     setRescue(plan);
-  }, [mode, remoteWallet, saveKept]);
+  }, [mode, refreshWallet]);
 
   const redeemPremiumTicket = useCallback(async () => (mode === "user" ? remoteWallet("use_premium_ticket") : false), [mode, remoteWallet]);
   const buyFreeze = useCallback(async () => {
@@ -665,18 +661,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   }, [mode, remoteWallet, spendGears]);
 
-  const restoreStreak = useCallback(async () => {
-    if(mode==="user"){const ok=await remoteWallet("restore_streak");if(ok)setRescue(null);return ok;}
-    if (!rescue?.restore.length || !await spendGears(rescue.restore.length * RESTORE_COST_PER_DAY)) return false;
-    saveKept(rescue.restore);
+  const freezeToday = useCallback(async () => {
+    if (mode === "user") return remoteWallet("use_freeze_today");
+    if (freezeTodayBlock(recordsRef.current, keptRef.current, freezesRef.current)) return false;
+    saveKept([dateKey(new Date())]);
+    const left = freezesRef.current - 1;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
+    return true;
+  }, [mode, remoteWallet, saveKept]);
+
+  const protectStreak = useCallback(async () => {
+    if (mode === "user") { const ok = await remoteWallet("check_streak"); if (ok) setRescue(null); return ok; }
+    const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
+    if (!plan || plan.tooLate || !plan.auto.length || plan.restore.length) return false;
+    saveKept(plan.auto);
+    const left = freezesRef.current - plan.auto.length;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
     setRescue(null);
     return true;
-  }, [mode, remoteWallet, rescue, saveKept, spendGears]);
+  }, [mode, remoteWallet, saveKept]);
+
+  const restoreStreak = useCallback(async () => {
+    if(mode==="user"){const ok=await remoteWallet("restore_streak");if(ok)setRescue(null);return ok;}
+    // 가진 보호권을 먼저 쓰고, 모자란 날은 톱니바퀴로 복구 (서버 restore_streak과 같은 동작)
+    const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
+    if (!plan?.restore.length || plan.tooLate || !await spendGears(plan.restore.length * RESTORE_COST_PER_DAY)) return false;
+    saveKept([...plan.auto, ...plan.restore]);
+    const left = freezesRef.current - plan.auto.length;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
+    setRescue(null);
+    return true;
+  }, [mode, remoteWallet, saveKept, spendGears]);
 
   const dismissRescue = useCallback(() => setRescue(null), []);
   const devPreviewRescue = useCallback(() => {
     const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() - n); return dateKey(x); };
-    setRescue({ streak: 5, auto: freezesRef.current > 0 ? [d(2)] : [], restore: freezesRef.current > 0 ? [d(1)] : [d(2), d(1)], tooLate: false });
+    const missed = [d(2), d(1)];
+    setRescue({ streak: 5, auto: missed.slice(0, freezesRef.current), restore: missed.slice(freezesRef.current), tooLate: false });
   }, []);
 
   const devSeedRecords = useCallback((topicIds: string[]) => {
@@ -866,11 +893,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppStateValue>(() => ({
     ready, mode, email: apiSession?.user.email ?? null, serverEnabled: true,
     catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
-    xp, freezes, keptDays, buyFreeze, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
+    xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, battleTickets: premium ? Infinity : (mode === "user" ? tickets : refillTickets(tickets)).n + ((mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0), freeTickets: (mode === "user" ? tickets : refillTickets(tickets)).n, boughtTickets: (mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViewsToday: adViews.day === dateKey(new Date()) ? adViews.n : 0, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord,
   }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
-    xp, freezes, keptDays, buyFreeze, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
+    xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, tickets, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViews, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord]);
 

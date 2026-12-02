@@ -4,11 +4,18 @@ import {walletState} from './wallet-state.mjs';
 import {randomBytes} from 'node:crypto';
 import {connect,transaction} from '../server/db.mjs';
 import {AuthError} from '../server/auth.mjs';
-import {planStreakRescue} from './policy/economy.mjs';
+import {freezeTodayBlock,planStreakRescue} from './policy/economy.mjs';
+import {dateKey} from './policy/stats.mjs';
 import {hash} from '../shared/question-store.mjs';
 /** 시연용 프리미엄 티켓 1장으로 켜지는 프리미엄 기간 (일) */
 export const PREMIUM_TICKET_DAYS=30;
 import {weekStartKst} from './team-policy.mjs';
+
+/** 연속 기록 계산용 공부 기록: 보상이 인정된 날만 (서버가 확인한 기록) */
+async function streakRecords(db,id){
+  const [rows]=await db.execute(`SELECT r.studied_at AS studiedAt,r.memo FROM study_records r JOIN quiz_attempts a ON a.id=r.attempt_id WHERE r.user_id=? AND ${rewardSql('day')}`,[id]);
+  return rows.map(r=>({...r,studiedAt:r.studiedAt.replace(' ','T')+'Z'}));
+}
 const kstDay=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const levelOf=xp=>Math.min(100,Math.max(1,Math.floor((-45+Math.sqrt(2025+20*Math.max(0,Number(xp))))/10)+1));
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
@@ -119,11 +126,19 @@ export function createMemberService({auth,connectionFactory=connect,now=()=>new 
    const value=await wallet(db,id),s=value.state;let amount=0;
    if(action==='buy_freeze'){if(s.freezes>=2)throw new AuthError('inventory_full',409);amount=-30;s.freezes++;}
    else if(action==='buy_battle_ticket'){if(s.boughtTickets>=5)throw new AuthError('inventory_full',409);amount=-50;s.boughtTickets++;}
+   else if(action==='use_freeze_today'){
+    // 오늘 공부를 못 할 것 같을 때 보호권 1개로 오늘을 미리 지킴 (규칙은 앱과 같은 freezeTodayBlock)
+    const records=await streakRecords(db,id);
+    const block=freezeTodayBlock(records,s.keptDays,s.freezes,now());
+    if(block)throw new AuthError(block,409);
+    s.keptDays=[...new Set([...s.keptDays,dateKey(now())])].sort();s.freezes--;
+   }
    else if(action==='check_streak'||action==='restore_streak'){
-    const [rows]=await db.execute(`SELECT r.studied_at AS studiedAt,r.memo FROM study_records r JOIN quiz_attempts a ON a.id=r.attempt_id WHERE r.user_id=? AND ${rewardSql('day')}`,[id]);
-    const records=rows.map(r=>({...r,studiedAt:r.studiedAt.replace(' ','T')+'Z'}));
+    const records=await streakRecords(db,id);
     const plan=planStreakRescue(records,s.keptDays,s.freezes,now());
-    if(plan&&!plan.tooLate){
+    // check_streak = 보호권만으로 빠진 날(최대 2일)을 모두 지킬 수 있을 때만 씀 (일부만 지키면 기록이 이어지지 않아 보호권만 버림)
+    // restore_streak = 보호권을 먼저 쓰고 모자란 날은 톱니바퀴로 복구
+    if(plan&&!plan.tooLate&&(action==='restore_streak'||!plan.restore.length)){
      s.keptDays=[...new Set([...s.keptDays,...plan.auto])].sort();s.freezes-=plan.auto.length;
      if(action==='restore_streak'&&plan.restore.length){amount=-30*plan.restore.length;s.keptDays=[...new Set([...s.keptDays,...plan.restore])].sort();}
     }
