@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GearTarget } from "@/components/GearFly";
 import { FONT } from "@/components/ui";
 import { screenBg, useColors } from "@/theme";
 
@@ -24,7 +25,8 @@ export default function TabLayout() {
       <Tabs.Screen name="home" options={{ title: "공부", tabBarIcon: ({ color, size }) => <Ionicons name="dice-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="friends" options={{ title: "친구", tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="arena" options={{ title: "콘텐츠", tabBarIcon: ({ color, size }) => <Ionicons name="game-controller-outline" color={color} size={size} /> }} />
-      <Tabs.Screen name="shop" options={{ title: "상점", tabBarIcon: ({ color, size }) => <Ionicons name="storefront-outline" color={color} size={size} /> }} />
+      {/* 상점 아이콘 = 받은 톱니바퀴가 날아 들어가는 곳 (하나 도착할 때마다 통 튐) */}
+      <Tabs.Screen name="shop" options={{ title: "상점", tabBarIcon: ({ color, size }) => <GearTarget><Ionicons name="storefront-outline" color={color} size={size} /></GearTarget> }} />
       <Tabs.Screen name="settings" options={{ title: "설정", tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" color={color} size={size} /> }} />
     </Tabs>
   );

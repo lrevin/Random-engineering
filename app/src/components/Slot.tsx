@@ -11,8 +11,14 @@ const PULL_AT = 0.6;
 const LEVER_W = 36;
 
 /** 로고와 같은 슬롯머신 틀: 불빛 3개 + 릴 창 + 당첨선 + 레버(당기면 onPull) */
-export function Slot({ children, spinning, onPull, disabled }: {
+export function Slot({ children, spinning, onPull, disabled, fill, compact, onWindowHeight }: {
   children: ReactNode; spinning?: boolean; onPull?: () => void; disabled?: boolean;
+  /** 세로가 짧은 폰: 레버를 작게 그려 슬롯머신 높이를 넘지 않게 */
+  compact?: boolean;
+  /** true면 부모의 남는 높이를 모두 채우고, 좁으면 릴 창이 줄어듦 (홈 한 화면 맞춤용) */
+  fill?: boolean;
+  /** 릴 창의 실제 높이를 알려 줌 (창 안에 몇 줄까지 넣을지 정할 때) */
+  onWindowHeight?: (h: number) => void;
 }) {
   const c = useColors();
   // 색은 앱 테마를 따름 (테마에 그라데이션이 있으면 몸통에 깔림)
@@ -70,11 +76,11 @@ export function Slot({ children, spinning, onPull, disabled }: {
   );
 
   return (
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
+    <View style={{ flexDirection: "row", alignItems: fill ? "stretch" : "center", ...(fill ? { flex: 1, minHeight: 0 } : null) }}>
       {/* 레버와 같은 폭의 빈칸: 몸체(글자)가 화면 가운데에 오게 */}
       <View style={{ width: LEVER_W }} />
       <View style={{
-        flex: 1, backgroundColor: body, ...(c.grad.hero ? { experimental_backgroundImage: c.grad.hero } : null), borderRadius: radius.lg + 4, padding: 10, paddingTop: 9, gap: 8,
+        flex: 1, minHeight: 0, backgroundColor: body, ...(c.grad.hero ? { experimental_backgroundImage: c.grad.hero } : null), borderRadius: radius.lg + 4, padding: 10, paddingTop: 9, gap: 8,
         borderBottomWidth: 6, borderBottomColor: edge, ...shadow(c, 3),
       }}>
         <View style={{ flexDirection: "row", justifyContent: "center", gap: 10 }}>
@@ -89,7 +95,7 @@ export function Slot({ children, spinning, onPull, disabled }: {
             />
           ))}
         </View>
-        <View style={{ backgroundColor: c.slotWindow, borderRadius: radius.lg - 4, minHeight: 270, justifyContent: "center", alignItems: "center", paddingVertical: 14, paddingHorizontal: 20, overflow: "hidden", boxShadow: "inset 0px 6px 10px rgba(0, 0, 0, 0.18)" }}>
+        <View onLayout={onWindowHeight ? (e) => onWindowHeight(e.nativeEvent.layout.height) : undefined} style={{ backgroundColor: c.slotWindow, borderRadius: radius.lg - 4, ...(fill ? { flex: 1, minHeight: 0 } : { minHeight: 270 }), justifyContent: "center", alignItems: "center", paddingVertical: compact ? 6 : 14, paddingHorizontal: 20, overflow: "hidden", boxShadow: "inset 0px 6px 10px rgba(0, 0, 0, 0.18)" }}>
           {children}
           {triangle("left")}
           {triangle("right")}
@@ -107,7 +113,7 @@ export function Slot({ children, spinning, onPull, disabled }: {
         accessibilityActions={[{ name: "activate" }]}
         onAccessibilityAction={pull}
         hitSlop={10}
-        style={{ width: LEVER_W, height: 140, justifyContent: "flex-end", paddingBottom: 26, opacity: disabled ? 0.5 : 1 }}
+        style={{ width: LEVER_W, height: 140, alignSelf: "center", justifyContent: "flex-end", paddingBottom: 26, opacity: disabled ? 0.5 : 1, transform: [{ scale: compact ? 0.72 : 1 }], marginVertical: compact ? -20 : 0 }}
       >
         <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: knob, marginLeft: 6, borderBottomWidth: 3, borderBottomColor: knobDeep, ...shadow(c, 1) }} />
         <Animated.View style={{ width: 7, height: rod, backgroundColor: leverColor, marginLeft: 17 }} />

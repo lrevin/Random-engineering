@@ -97,6 +97,7 @@ function RootNav() {
           <Stack.Screen name="profile" options={{ presentation: "modal" }} />
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="quests" options={{ presentation: "modal" }} />
+          <Stack.Screen name="streak" options={{ presentation: "modal" }} />
           <Stack.Screen name="exam" options={flow} />
           <Stack.Screen name="recall" options={flow} />
           <Stack.Screen name="speed" options={flow} />

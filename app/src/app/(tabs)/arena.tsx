@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import { ContentArt } from "@/components/ContentArt";
 import { Screen, T, tap } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
+import { EXAM_TICKET_COST, FREE_EXAMS_PER_DAY } from "@/lib/economy";
 import { radius, raised, shadow, useColors } from "@/theme";
 
 /** 콘텐츠 버튼: 그림 + 이름 + 설명 두 줄. 배틀 · 스피드 퀴즈 모두 같은 크기 */
@@ -33,7 +34,7 @@ function ContentButton({ icon, title, desc, note, onPress, label }: {
   );
 }
 
-/** 콘텐츠 탭: 랭킹 · 랜덤 매칭 배틀(대기 화면으로) · 스터디 팀 · 오답 보스전 · 스피드 퀴즈 */
+/** 콘텐츠 탭: 랭킹 · 랜덤 매칭 배틀(대기 화면으로) · 스터디 팀 · 오답 보스전 · 스피드 퀴즈 · 자격증 모의고사 */
 export default function Arena() {
   const { mode, premium, freeTickets, boughtTickets } = useApp();
   const tickets = freeTickets + boughtTickets;
@@ -80,6 +81,14 @@ export default function Arena() {
         note="맞힌 만큼 경험치 · 배틀권 필요 없음"
         label="스피드 퀴즈 하러 가기"
         onPress={() => router.push("/speed")}
+      />
+      <ContentButton
+        icon={<ContentArt name="exam" />}
+        title="자격증 모의고사"
+        desc="자격증 과목별 문제를 시험처럼 풀고 합격 판정 받기"
+        note={premium ? "프리미엄 · 무제한" : `하루 ${FREE_EXAMS_PER_DAY}회 무료 · 톱니바퀴 ${EXAM_TICKET_COST}개로 더 보기`}
+        label="자격증 모의고사 보러 가기"
+        onPress={() => router.push("/exam")}
       />
     </Screen>
   );
