@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Image, View, type ImageSourcePropType } from "react-native";
 import Svg, { Circle, G, Line, Path, Rect, SvgXml, Text as SvgText } from "react-native-svg";
 import { AVATAR_XML } from "./avatar-art";
 import type { AvatarId, BackdropId } from "@/lib/profile-look";
@@ -30,13 +30,38 @@ const FREE_AVATAR_ART: { id: AvatarId; name: string; bg: string; price?: number 
 /** 무료 + 톱니바퀴로 사는 캐릭터 (price가 있으면 유료) */
 export const AVATARS = [...FREE_AVATAR_ART, ...PREMIUM_AVATARS.map((a) => ({ ...a, id: a.id as AvatarId }))];
 
+/** 캐릭터 그림 (1024px 원본 이미지, assets/avatars). 없는 캐릭터만 예전 SVG 그림을 씀 */
+const AVATAR_IMG: Record<string, ImageSourcePropType> = {
+  slotbot: require("../../assets/avatars/slotbot.webp"),
+  gear: require("../../assets/avatars/gear.webp"),
+  cat: require("../../assets/avatars/cat.webp"),
+  owl: require("../../assets/avatars/owl.webp"),
+  fox: require("../../assets/avatars/fox.webp"),
+  penguin: require("../../assets/avatars/penguin.webp"),
+  robot: require("../../assets/avatars/robot.webp"),
+  bear: require("../../assets/avatars/bear.webp"),
+  frog: require("../../assets/avatars/frog.webp"),
+  "av-astro": require("../../assets/avatars/av-astro.webp"),
+  "av-dragon": require("../../assets/avatars/av-dragon.webp"),
+  "av-slime": require("../../assets/avatars/av-slime.webp"),
+  "av-bunny": require("../../assets/avatars/av-bunny.webp"),
+  "av-panda": require("../../assets/avatars/av-panda.webp"),
+  "av-phoenix": require("../../assets/avatars/av-phoenix.webp"),
+  "av-whale": require("../../assets/avatars/av-whale.webp"),
+  "av-hamster": require("../../assets/avatars/av-hamster.webp"),
+  "av-unicorn": require("../../assets/avatars/av-unicorn.webp"),
+};
+
 /** 동그란 프로필 그림 (그림이 없으면 이름 첫 글자) */
 export function Avatar({ id, name, size }: { id: AvatarId; name: string; size: number }) {
   const a = AVATARS.find((x) => x.id === id) ?? AVATARS[0];
+  const img = AVATAR_IMG[a.id];
   const xml = AVATAR_XML[a.id];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: a.bg, alignItems: "center", justifyContent: "center" }}>
-      {xml ? (
+      {img ? (
+        <Image source={img} style={{ width: size, height: size }} resizeMode="cover" accessibilityIgnoresInvertColors />
+      ) : xml ? (
         <SvgXml xml={xml} width={size} height={size} />
       ) : (
         <T size={Math.round(size * 0.5)} weight="bold" style={{ color: NAVY, lineHeight: Math.round(size * 0.6) }}>{(name || "나").slice(0, 1)}</T>
