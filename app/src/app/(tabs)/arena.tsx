@@ -1,95 +1,85 @@
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { ContentArt } from "@/components/ContentArt";
+import { ContentArt, type ContentArtName } from "@/components/ContentArt";
 import { Screen, T, tap } from "@/components/ui";
-import { useApp } from "@/lib/app-state";
-import { EXAM_TICKET_COST, FREE_EXAMS_PER_DAY } from "@/lib/economy";
 import { radius, raised, shadow, useColors } from "@/theme";
 
-/** 콘텐츠 버튼: 그림 + 이름 + 설명 두 줄. 배틀 · 스피드 퀴즈 모두 같은 크기 */
-function ContentButton({ icon, title, desc, note, onPress, label }: {
-  icon: ReactNode; title: string; desc: string; note: string; onPress: () => void; label: string;
-}) {
+type Item = { art: ContentArtName; title: string; label: string; go: () => void };
+
+/** 랭킹: 맨 위에 고정된 가로 버튼 (그림 + 이름) */
+function RankingButton() {
   const c = useColors();
   return (
     <Pressable
-      onPress={() => { tap(); onPress(); }}
+      onPress={() => { tap(); router.push("/ranking"); }}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel="랭킹 보러 가기"
       style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: 14, minHeight: 108, paddingVertical: 16, paddingHorizontal: 14,
+        flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 14, paddingHorizontal: 14,
         borderRadius: radius.lg, borderWidth: 2, borderColor: c.line, backgroundColor: c.paper,
         ...raised(c.paperEdge, pressed, 5), ...(!pressed ? shadow(c, 2) : null),
       })}
     >
-      {icon}
-      <View style={{ flex: 1, gap: 2 }}>
-        <T size={18} weight="bold">{title}</T>
-        <T size={13} color="ink2">{desc}</T>
-        <T size={12} color="muted">{note}</T>
-      </View>
-      <T size={22} color="muted">›</T>
+      <ContentArt name="ranking" />
+      <T size={22} weight="bold" style={{ flex: 1 }}>랭킹</T>
+      <T size={24} color="muted">›</T>
     </Pressable>
   );
 }
 
-/** 콘텐츠 탭: 랭킹 · 랜덤 매칭 배틀(대기 화면으로) · 스터디 팀 · 오답 보스전 · 스피드 퀴즈 · 자격증 모의고사 */
-export default function Arena() {
-  const { mode, premium, freeTickets, boughtTickets } = useApp();
-  const tickets = freeTickets + boughtTickets;
+/** 나머지 콘텐츠: 한 줄에 두 개씩 들어가는 정사각형 버튼 (그림 + 이름) */
+function ContentTile({ item, size }: { item: Item; size: number }) {
+  const c = useColors();
   return (
-    <Screen edges={["top"]} scroll>
-      <T size={26} weight="bold">콘텐츠</T>
+    <Pressable
+      onPress={() => { tap(); item.go(); }}
+      accessibilityRole="button"
+      accessibilityLabel={item.label}
+      style={({ pressed }) => ({
+        width: size, height: size, alignItems: "center", justifyContent: "center", gap: size * 0.06, padding: 10,
+        borderRadius: radius.lg, borderWidth: 2, borderColor: c.line, backgroundColor: c.paper,
+        ...raised(c.paperEdge, pressed, 5), ...(!pressed ? shadow(c, 2) : null),
+      })}
+    >
+      <ContentArt name={item.art} size={Math.round(size * 0.52)} />
+      <T size={size < 140 ? 15 : 17} weight="bold" center numberOfLines={1} adjustsFontSizeToFit>{item.title}</T>
+    </Pressable>
+  );
+}
 
-      <ContentButton
-        icon={<ContentArt name="ranking" />}
-        title="랭킹"
-        desc="주간 XP · 레벨 · 분야 랭크 전체 순위"
-        note={mode !== "user" ? "로그인하면 볼 수 있어요" : "매주 월요일 0시에 주간 순위가 새로 시작돼요"}
-        label="랭킹 보러 가기"
-        onPress={() => router.push("/ranking")}
-      />
-      <ContentButton
-        icon={<ContentArt name="battle" />}
-        title="랜덤 매칭 배틀"
-        desc="같은 분야 사람과 같은 주제로 1:1 대결"
-        note={mode !== "user" ? "로그인하면 할 수 있어요" : premium ? "프리미엄 · 배틀권 무제한" : `남은 배틀권 ${tickets}개`}
-        label="랜덤 매칭 배틀 대기실로 가기"
-        onPress={() => router.push("/match")}
-      />
-      <ContentButton
-        icon={<ContentArt name="team" />}
-        title="스터디 팀"
-        desc="친구와 2~4명이 한 팀, 주간 목표 채우고 보상 받기"
-        note={mode !== "user" ? "둘러보기에서는 미리 보기만 할 수 있어요" : "친구끼리만 · 빈자리는 랜덤으로 채우기 중에 골라요"}
-        label="스터디 팀으로 가기"
-        onPress={() => router.push("/team")}
-      />
-      <ContentButton
-        icon={<ContentArt name="boss" />}
-        title="오답 보스전"
-        desc="같은 분야 사람들이 많이 틀린 50문제로 보스 잡기"
-        note="한 주에 한 번 · 클리어하면 톱니바퀴 · XP · 낮은 확률로 전용 테마"
-        label="오답 보스전 하러 가기"
-        onPress={() => router.push("/boss")}
-      />
-      <ContentButton
-        icon={<ContentArt name="speed" />}
-        title="스피드 퀴즈"
-        desc="1분 동안 공부한 주제의 4지선다 풀기"
-        note="맞힌 만큼 경험치 · 배틀권 필요 없음"
-        label="스피드 퀴즈 하러 가기"
-        onPress={() => router.push("/speed")}
-      />
-      <ContentButton
-        icon={<ContentArt name="exam" />}
-        title="자격증 모의고사"
-        desc="자격증 과목별 문제를 시험처럼 풀고 합격 판정 받기"
-        note={premium ? "프리미엄 · 무제한" : `하루 ${FREE_EXAMS_PER_DAY}회 무료 · 톱니바퀴 ${EXAM_TICKET_COST}개로 더 보기`}
-        label="자격증 모의고사 보러 가기"
-        onPress={() => router.push("/exam")}
-      />
+const ITEMS: Item[] = [
+  { art: "battle", title: "랜덤 매칭 배틀", label: "랜덤 매칭 배틀 대기실로 가기", go: () => router.push("/match") },
+  { art: "team", title: "스터디 팀", label: "스터디 팀으로 가기", go: () => router.push("/team") },
+  { art: "boss", title: "오답 보스전", label: "오답 보스전 하러 가기", go: () => router.push("/boss") },
+  { art: "speed", title: "스피드 퀴즈", label: "스피드 퀴즈 하러 가기", go: () => router.push("/speed") },
+  { art: "exam", title: "자격증 모의고사", label: "자격증 모의고사 보러 가기", go: () => router.push("/exam") },
+  { art: "atlas", title: "분야 지도", label: "분야 지도 보러 가기", go: () => router.push("/atlas") },
+];
+
+/** 콘텐츠 탭: 맨 위 랭킹(고정) + 아래 콘텐츠 정사각형 버튼 2열 */
+export default function Arena() {
+  const c = useColors();
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const GAP = 12;
+  // 칸 아래 입체 두께(5)까지 넣어 계산
+  const tile = Math.floor(Math.min((area.w - GAP) / 2, (area.h - GAP * 2 - 18) / 3));
+  return (
+    <Screen edges={["top"]}>
+      {/* 고정 머리: 제목 + 구분선 (상점과 같은 모양) */}
+      <View style={{ gap: 12 }}>
+        <T size={26} weight="bold">콘텐츠</T>
+        <View style={{ height: 1.5, backgroundColor: c.line, borderRadius: 1 }} />
+      </View>
+      <RankingButton />
+      {/* 남은 자리에 3줄 × 2칸이 스크롤 없이 다 들어가도록 칸 크기를 맞춤 */}
+      <View style={{ flex: 1, alignItems: "center" }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        {area.w > 0 && (
+          <View style={{ width: tile * 2 + GAP, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: GAP }}>
+            {ITEMS.map((it) => <ContentTile key={it.art} item={it} size={tile} />)}
+          </View>
+        )}
+      </View>
     </Screen>
   );
 }

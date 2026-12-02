@@ -204,7 +204,58 @@ const eclipse: Palette = {
 };
 
 /** 테마 id → 색 (클래식은 휴대폰 다크 모드에 따라 classicLight / classicDark) */
-export const PALETTES: Record<string, Palette> = { sunset, aurora, honey, midnight, matcha, obsidian, prism, eclipse };
+// ───────── 오션 블루: 맑은 하늘빛 바탕 + 깊은 바다 남색 슬롯머신 + 파란 강조 ─────────
+const ocean: Palette = {
+  mode: "light",
+  bg: "#eef5ff", paper: "#fbfdff", ink: "#10264a", ink2: "#3f557a", muted: "#7d8ca8",
+  line: "#dbe6f6", line2: "#c3d3ec", navy: "#163a7a", navyDeep: "#0d2756", navyInk: "#f5f9ff",
+  accent: "#2f7cf6", accentDeep: "#1a5bd0", accentInk: "#ffffff", accentSoft: "#e0ecff",
+  gold: "#f2b632", goldDeep: "#cc8f12", goldSoft: "#fdf1d2", chip: "#e4edfa", flame: "#ff8a3d",
+  success: "#1f9d6c", successSoft: "#dcf3e9", successDeep: "#147a53",
+  slot: "#163a7a", slotWindow: "#fbfdff", lever: "#163a7a", slotEdge: "#0d2756", paperEdge: "#cfdcf0",
+  shadow: "rgba(22, 58, 122, 0.15)",
+  grad: {
+    bg: "linear-gradient(180deg, #e9f3ff 0%, #f2f7ff 55%, #e6f6fb 100%)",
+    accent: "linear-gradient(120deg, #4aa3ff 0%, #2f7cf6 55%, #2459d8 100%)",
+    hero: "linear-gradient(160deg, #3b74d6 0%, #163a7a 58%, #0e2a5e 100%)",
+  },
+};
+
+// ───────── 모카 라떼: 우유 거품 같은 크림 바탕 + 진한 에스프레소 슬롯머신 + 캐러멜 강조 ─────────
+const mocha: Palette = {
+  mode: "light",
+  bg: "#f7f1ea", paper: "#fffcf8", ink: "#2e2019", ink2: "#5f4a3e", muted: "#998577",
+  line: "#ebe0d4", line2: "#dccbb9", navy: "#4a3226", navyDeep: "#2f1f17", navyInk: "#fffaf4",
+  accent: "#b8794a", accentDeep: "#8f5a33", accentInk: "#ffffff", accentSoft: "#f3e3d4",
+  gold: "#e3b04f", goldDeep: "#bf8b28", goldSoft: "#f8ecd2", chip: "#efe5da", flame: "#ee8a3c",
+  success: "#4f8f5a", successSoft: "#e2f0e0", successDeep: "#376c40",
+  slot: "#4a3226", slotWindow: "#fffcf8", lever: "#4a3226", slotEdge: "#2f1f17", paperEdge: "#e0d2c2",
+  shadow: "rgba(74, 50, 38, 0.15)",
+  grad: {
+    bg: "linear-gradient(180deg, #f6eee5 0%, #fbf6ef 55%, #f3e7da 100%)",
+    accent: "linear-gradient(120deg, #d39a68 0%, #b8794a 55%, #9a6038 100%)",
+    hero: "linear-gradient(160deg, #7a5540 0%, #4a3226 58%, #2f1f17 100%)",
+  },
+};
+
+// ───────── 주홍 등불: 등불이 켜진 듯 따뜻한 살구빛 바탕 + 붉은 벽돌빛 슬롯머신 + 선명한 주홍 강조 ─────────
+const vermilion: Palette = {
+  mode: "light",
+  bg: "#fff4ee", paper: "#fffcf9", ink: "#3a1a10", ink2: "#6e4234", muted: "#a07d70",
+  line: "#f6e0d5", line2: "#edc9b8", navy: "#5a1e12", navyDeep: "#3d1209", navyInk: "#fff8f3",
+  accent: "#ff5a1f", accentDeep: "#d13d0b", accentInk: "#ffffff", accentSoft: "#ffe3d6",
+  gold: "#f6b73c", goldDeep: "#d18f16", goldSoft: "#fff0d4", chip: "#fbe7dc", flame: "#ff6a2a",
+  success: "#2f9a62", successSoft: "#def3e6", successDeep: "#20784a",
+  slot: "#7a2412", slotWindow: "#fffcf9", lever: "#7a2412", slotEdge: "#4e1408", paperEdge: "#efd2c3",
+  shadow: "rgba(122, 36, 18, 0.16)",
+  grad: {
+    bg: "linear-gradient(180deg, #fff1e8 0%, #fff7f0 50%, #ffe9dc 100%)",
+    accent: "linear-gradient(120deg, #ff8a3d 0%, #ff5a1f 50%, #e5381c 100%)",
+    hero: "linear-gradient(160deg, #e0532a 0%, #a3301a 50%, #5e170b 100%)",
+  },
+};
+
+export const PALETTES: Record<string, Palette> = { sunset, aurora, honey, midnight, ocean, mocha, matcha, obsidian, vermilion, prism, eclipse };
 
 export function paletteFor(themeId: string, scheme: string | null | undefined): Palette {
   return PALETTES[themeId] ?? (scheme === "dark" ? classicDark : classicLight);

@@ -1,43 +1,67 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState, type ReactNode } from "react";
+import { View } from "react-native";
 import { Icon } from "@/components/Icon";
-import { PlanCard } from "@/components/PlanCard";
-import { GearCount } from "@/components/TimeUpSheet";
-import { Btn, Row, Screen, T } from "@/components/ui";
+import { ShopFrame } from "@/components/ShopHeader";
+import { Btn, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
-import { BATTLE_TICKET_COST, EXAM_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_EXAM_TICKETS, MAX_FREEZES } from "@/lib/economy";
+import { BATTLE_TICKET_COST, EXAM_TICKET_COST, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_EXAM_TICKETS, MAX_FREEZES } from "@/lib/economy";
 import { addExamTicket, readExamStore } from "@/lib/exam";
-import { addBoost, BOOST_COST, BOOST_MAX_MIN, BOOST_MIN, canStackBoost, fmtLeft, useBoost } from "@/lib/booster";
-import { inset, radius, useColors } from "@/theme";
+import { addBoost, BOOST_COST, BOOST_MIN, canStackBoost, fmtLeft, useBoost } from "@/lib/booster";
+import { radius, shadow, useColors } from "@/theme";
+
+/** 정사각형 아이템 칸: 그림 + 개수 + 이름 + 버튼 하나 (한 줄에 두 개) */
+function ItemTile({ icon, count, countTone = "ink2", title, cost, state, gears, onBuy, busy }: {
+  icon: ReactNode; count: string; countTone?: "ink2" | "success"; title: string; cost: number;
+  /** buy: 살 수 있음 · full: 가득 참 · unlimited: 프리미엄 무제한 */
+  state: "buy" | "full" | "unlimited"; gears: number; onBuy: () => void; busy?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={{
+      width: "48%", aspectRatio: 1, gap: 6, padding: 10, borderRadius: radius.lg, borderWidth: 2, borderColor: c.line,
+      borderBottomWidth: 5, borderBottomColor: c.paperEdge, backgroundColor: c.paper, alignItems: "center", ...shadow(c, 1),
+    }}>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 2 }}>
+        {icon}
+        <T size={13} weight="bold" color={countTone}>{count}</T>
+      </View>
+      <T size={15} weight="bold" center numberOfLines={1} adjustsFontSizeToFit>{title}</T>
+      {state === "buy" ? (
+        <Btn title={`${cost}`} size="sm" variant="accent" icon={<Icon name="gear" size={16} />} onPress={onBuy}
+          disabled={busy || gears < cost} style={{ alignSelf: "stretch" }} />
+      ) : (
+        <View style={{ alignSelf: "stretch", height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: c.chip }}>
+          <T size={13} color={state === "unlimited" ? "success" : "muted"} weight="semibold">{state === "unlimited" ? "프리미엄 무제한" : "가득 찼어요"}</T>
+        </View>
+      )}
+    </View>
+  );
+}
 
 /** 아이템 상점: 톱니바퀴로 사는 보호권 · 배틀권 · 모의고사 1회권 · 경험치 부스터 */
 export default function Items() {
-  const { mode, walletBusy, walletNotice, gears, freezes, buyFreeze, premium, spendGears, memberAssets, purchaseItem, refreshWallet, battleTickets, freeTickets, boughtTickets, buyBattleTicket } = useApp();
-  const c = useColors();
+  const { mode, walletBusy, walletNotice, gears, freezes, buyFreeze, premium, spendGears, memberAssets, purchaseItem, refreshWallet, battleTickets, boughtTickets, buyBattleTicket } = useApp();
   const [notice, setNotice] = useState("");
   const full = freezes >= MAX_FREEZES;
-  const [ticketNotice, setTicketNotice] = useState("");
   // 모의고사 1회권 (모의고사 화면에서 쓰고 오면 다시 읽음)
   const [guestExamTickets, setExamTickets] = useState(0);
   const examTickets = mode === "user" ? (memberAssets?.examTickets ?? 0) : guestExamTickets;
-  const [examNotice, setExamNotice] = useState("");
   useFocusEffect(useCallback(() => { if (mode === "user") void refreshWallet().catch(() => {}); else void readExamStore().then((s) => setExamTickets(s.tickets)); }, [mode, refreshWallet]));
   const examFull = examTickets >= MAX_EXAM_TICKETS;
   const buyExamTicket = async () => {
     if (examFull) return;
     if (mode === "user") { if (!await purchaseItem("exam_ticket")) return; }
     else { if (!await spendGears(EXAM_TICKET_COST)) return; setExamTickets((await addExamTicket()).tickets); }
-    setExamNotice("모의고사 1회권을 1개 샀어요");
+    setNotice("모의고사 1회권을 1개 샀어요");
   };
   const boost = useBoost();
-  const [boostNotice, setBoostNotice] = useState("");
   const boostFull = !canStackBoost();
   const buyBoost = async () => {
     if (boostFull) return;
     if (mode === "user") { if (!await purchaseItem("xp_boost")) return; }
     else { if (!await spendGears(BOOST_COST)) return; addBoost(); }
-    setBoostNotice(`부스터를 켰어요. ${BOOST_MIN}분 동안 퀴즈 경험치가 2배예요`);
+    setNotice(`부스터를 켰어요. ${BOOST_MIN}분 동안 퀴즈 경험치가 2배예요`);
   };
   const ticketsFull = boughtTickets >= MAX_BOUGHT_TICKETS;
   const buy = async () => {
@@ -45,129 +69,30 @@ export default function Items() {
   };
 
   return (
-    <Screen scroll>
-      <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-        <T size={26} weight="bold">아이템 상점</T>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기">
-          <Icon name="close" size={24} color={c.muted} />
-        </Pressable>
-      </Row>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: c.chip, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 12, ...inset(c) }}>
-        <T size={15} color="ink2">내 톱니바퀴</T>
-        <GearCount n={gears} size={18} />
+    <Screen>
+      <ShopFrame title="아이템 상점" gears={gears}>
+      {walletNotice ? <T color="accent" center>{walletNotice}</T> : notice ? <T size={14} color="success" weight="semibold" center>{notice}</T> : null}
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14 }}>
+        <ItemTile
+          icon={<Icon name="shield" size={56} />} count={`${freezes} / ${MAX_FREEZES}개`} title="연속 기록 보호권"
+          cost={FREEZE_COST} state={full ? "full" : "buy"} gears={gears} onBuy={buy}
+        />
+        <ItemTile
+          icon={<Icon name="ticket" size={56} />} count={premium ? "무제한" : `${battleTickets}개`} title="배틀권"
+          cost={BATTLE_TICKET_COST} state={premium ? "unlimited" : ticketsFull ? "full" : "buy"} gears={gears}
+          onBuy={async () => { if (await buyBattleTicket()) setNotice("배틀권을 1개 샀어요"); }}
+        />
+        <ItemTile
+          icon={<Icon name="medal" size={56} />} count={premium ? "무제한" : `${examTickets} / ${MAX_EXAM_TICKETS}개`} title="모의고사 1회권"
+          cost={EXAM_TICKET_COST} state={premium ? "unlimited" : examFull ? "full" : "buy"} gears={gears} onBuy={buyExamTicket} busy={walletBusy}
+        />
+        <ItemTile
+          icon={<Icon name="bolt" size={56} />} count={boost.active ? fmtLeft(boost.left) : "꺼짐"} countTone={boost.active ? "success" : "ink2"} title="경험치 2배 부스터"
+          cost={BOOST_COST} state={boostFull ? "full" : "buy"} gears={gears} onBuy={buyBoost} busy={walletBusy}
+        />
       </View>
-      {walletNotice ? <T color="accent">{walletNotice}</T> : null}
-
-      <PlanCard
-        title="연속 기록 보호권"
-        art={
-          <View style={{ alignItems: "center", gap: 4 }}>
-            <Icon name="shield" size={64} />
-            <T size={13} weight="bold" color="ink2">{freezes} / {MAX_FREEZES}개</T>
-          </View>
-        }
-        footer={
-          <View style={{ gap: 8 }}>
-            <Btn
-              title={full ? "보호권을 가득 갖고 있어요" : `보호권 사기 · 톱니바퀴 ${FREEZE_COST}개`}
-              variant="accent"
-              icon={full ? undefined : <Icon name="gear" size={22} />}
-              onPress={buy}
-              disabled={full || gears < FREEZE_COST}
-            />
-            {!full && gears < FREEZE_COST && <T size={13} color="accent" center>톱니바퀴가 {FREEZE_COST - gears}개 부족해요</T>}
-            {notice ? <T size={13} color="success" center>{notice}</T> : null}
-          </View>
-        }
-      >
-        <T size={14} color="ink2">하루 빠져도 연속 기록을 지켜 줘요.</T>
-      </PlanCard>
-
-      <PlanCard
-        title="배틀권"
-        art={
-          <View style={{ alignItems: "center", gap: 4 }}>
-            <Icon name="ticket" size={64} />
-            <T size={13} weight="bold" color="ink2">{premium ? "무제한" : `${battleTickets}개`}</T>
-          </View>
-        }
-        footer={
-          premium ? (
-            <T size={13} color="success" weight="semibold">프리미엄은 무제한이에요</T>
-          ) : (
-            <View style={{ gap: 8 }}>
-              <Btn
-                title={ticketsFull ? `산 배틀권은 ${MAX_BOUGHT_TICKETS}개까지 가질 수 있어요` : `배틀권 사기 · 톱니바퀴 ${BATTLE_TICKET_COST}개`}
-                variant="accent"
-                icon={ticketsFull ? undefined : <Icon name="gear" size={22} />}
-                onPress={async () => { if (await buyBattleTicket()) setTicketNotice("배틀권을 1개 샀어요"); }}
-                disabled={ticketsFull || gears < BATTLE_TICKET_COST}
-              />
-              {!ticketsFull && gears < BATTLE_TICKET_COST && <T size={13} color="accent" center>톱니바퀴가 {BATTLE_TICKET_COST - gears}개 부족해요</T>}
-              {ticketNotice ? <T size={13} color="success" center>{ticketNotice}</T> : null}
-            </View>
-          )
-        }
-      >
-        <T size={14} color="ink2">랜덤 매칭 배틀 1번</T>
-        {!premium && <T size={13} color="muted">이번 달 무료 {freeTickets} / {FREE_BATTLE_TICKETS} · 산 것 {boughtTickets}개</T>}
-      </PlanCard>
-
-      <PlanCard
-        title="모의고사 1회권"
-        art={
-          <View style={{ alignItems: "center", gap: 4 }}>
-            <Icon name="medal" size={64} />
-            <T size={13} weight="bold" color="ink2">{premium ? "무제한" : `${examTickets} / ${MAX_EXAM_TICKETS}개`}</T>
-          </View>
-        }
-        footer={
-          premium ? (
-            <T size={13} color="success" weight="semibold">프리미엄은 무제한이에요</T>
-          ) : (
-            <View style={{ gap: 8 }}>
-              <Btn
-                title={examFull ? `1회권은 ${MAX_EXAM_TICKETS}개까지 가질 수 있어요` : `1회권 사기 · 톱니바퀴 ${EXAM_TICKET_COST}개`}
-                variant="accent"
-                icon={examFull ? undefined : <Icon name="gear" size={22} />}
-                onPress={buyExamTicket}
-                disabled={walletBusy || examFull || gears < EXAM_TICKET_COST}
-              />
-              {!examFull && gears < EXAM_TICKET_COST && <T size={13} color="accent" center>톱니바퀴가 {EXAM_TICKET_COST - gears}개 부족해요</T>}
-              {examNotice ? <T size={13} color="success" center>{examNotice}</T> : null}
-              {examTickets > 0 && <Btn title="모의고사 보러 가기" size="sm" variant="ghost" onPress={() => router.push("/exam")} />}
-            </View>
-          )
-        }
-      >
-        <T size={14} color="ink2">자격증 모의고사 1번 더 보기</T>
-      </PlanCard>
-
-      <PlanCard
-        title="경험치 2배 부스터"
-        art={
-          <View style={{ alignItems: "center", gap: 4 }}>
-            <Icon name="bolt" size={64} />
-            <T size={13} weight="bold" color={boost.active ? "success" : "ink2"}>{boost.active ? fmtLeft(boost.left) : "꺼짐"}</T>
-          </View>
-        }
-        footer={
-          <View style={{ gap: 8 }}>
-            <Btn
-              title={boostFull ? `부스터는 ${BOOST_MAX_MIN}분까지 쌓을 수 있어요` : `${boost.active ? "시간 더하기" : "부스터 켜기"} · 톱니바퀴 ${BOOST_COST}개`}
-              variant="accent"
-              icon={boostFull ? undefined : <Icon name="gear" size={22} />}
-              onPress={buyBoost}
-              disabled={walletBusy || boostFull || gears < BOOST_COST}
-            />
-            {!boostFull && gears < BOOST_COST && <T size={13} color="accent" center>톱니바퀴가 {BOOST_COST - gears}개 부족해요</T>}
-            {boostNotice ? <T size={13} color="success" center>{boostNotice}</T> : null}
-          </View>
-        }
-      >
-        <T size={14} color="ink2">{BOOST_MIN}분 동안 퀴즈 경험치 2배</T>
-      </PlanCard>
-
+      </ShopFrame>
     </Screen>
   );
 }

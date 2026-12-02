@@ -25,13 +25,16 @@ export interface ThemeDef {
 // 가격: 꾸준한 사용자가 주 400개 안팎(광고 포함)을 버니 2~5주 모아서 사는 목표 아이템. 서버 purchase-policy.mjs와 같아야 함
 export const THEMES: ThemeDef[] = [
   { id: "classic", name: "클래식", desc: "뽑공 로고의 크림 · 남색 · 빨강. 휴대폰 다크 모드를 따라가요", price: 0 },
+  { id: "honey", name: "허니 레몬", desc: "레몬빛 바탕에 꿀처럼 번지는 살구빛, 햇살 드는 오후 같은 따뜻한 테마", price: 500 },
   { id: "sunset", name: "노을 피치", desc: "해 질 녘 복숭아빛이 연보라로 번지는 따뜻한 테마", price: 900 },
   { id: "aurora", name: "오로라 민트", desc: "민트에서 하늘빛으로, 맑고 시원한 아침 같은 테마", price: 900 },
-  { id: "honey", name: "허니 레몬", desc: "레몬빛 바탕에 꿀처럼 번지는 살구빛, 햇살 드는 오후 같은 따뜻한 테마", price: 1200 },
-  { id: "midnight", name: "미드나잇 네온", desc: "깊은 밤하늘에 하늘빛 · 보랏빛 네온이 흐르는 어두운 테마", price: 1200 },
+  { id: "mocha", name: "모카 라떼", desc: "우유 거품 같은 크림빛에 에스프레소 · 캐러멜이 어우러진 포근한 테마", price: 900 },
+  { id: "vermilion", name: "주홍 등불", desc: "등불이 켜진 듯 따뜻한 살구빛에 선명한 주홍이 타오르는 테마", price: 1200 },
+  { id: "ocean", name: "오션 블루", desc: "맑은 하늘빛 바탕에 깊은 바다 남색과 파란 물결이 시원한 테마", price: 1200 },
   { id: "matcha", name: "벚꽃 말차", desc: "말차 초록 위로 벚꽃 분홍이 피어나는 봄 찻집 같은 테마", price: 2000 },
   { id: "prism", name: "프리즘 오팔", desc: "오팔 보석처럼 분홍 · 라일락 · 하늘빛이 번지고, 버튼에 홀로그램 빛이 흐르는 프리미엄 전용 테마", price: 0, premium: true },
   { id: "obsidian", name: "옵시디언 골드", desc: "흑요석처럼 깊은 검정에 금빛이 번지는 고급스러운 어두운 테마", price: 2000 },
+  { id: "midnight", name: "미드나잇 네온", desc: "깊은 밤하늘에 하늘빛 · 보랏빛 네온이 흐르는 어두운 테마", price: 2000 },
   { id: "eclipse", name: "블러드 이클립스", desc: "달이 해를 가린 순간, 검붉은 하늘에 불꽃 코로나가 타오르는 오답 보스전 전용 테마", price: 0, boss: true },
 ];
 
