@@ -52,7 +52,7 @@ export default function Premium() {
 
           <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 2, gap: 14 }}>
             <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.line2, backgroundColor: c.paper, overflow: "hidden" }}>
-              <TableRow head first={<T size={13} weight="bold">혜택</T>} free={premium ? "무료" : "무료 · 이용 중"} paid={premium ? "프리미엄 · 이용 중" : "프리미엄"} />
+              <TableRow head first={<T size={13} weight="bold">혜택</T>} free={premium ? "무료" : "무료 · 이용 중"} paid={premium ? "뽑공 Plus · 이용 중" : "뽑공 Plus"} />
               {ROWS.map(([icon, name, free, paid]) => (
                 <TableRow key={name} free={free} paid={paid} first={
                   <>
@@ -80,8 +80,8 @@ export default function Premium() {
               </Pressable>
               {more && (
                 <View style={{ gap: 10, paddingBottom: 14 }}>
-                  <Perk art={<Icon name="gear" size={24} />} tag="프리미엄">결제하면 톱니바퀴 {PREMIUM_BONUS_GEARS}개</Perk>
-                  <Perk art={<PrismSwatch />} tag="프리미엄">전용 테마 &apos;프리즘 오팔&apos;</Perk>
+                  <Perk art={<Icon name="gear" size={24} />} tag="뽑공 Plus">결제하면 톱니바퀴 {PREMIUM_BONUS_GEARS}개</Perk>
+                  <Perk art={<PrismSwatch />} tag="뽑공 Plus">전용 테마 &apos;프리즘 오팔&apos;</Perk>
                   <Perk art={<Icon name="user-plus" size={24} />} tag="공통">친구 추가 · 친구 목록</Perk>
                   <Perk art={<Icon name="trophy" size={24} />} tag="공통">공부 기록 · 업적</Perk>
                 </View>

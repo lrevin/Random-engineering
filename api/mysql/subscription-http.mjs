@@ -10,7 +10,7 @@ export function billingPage({ clientKey, customerKey, amount, t }) {
   const cfg = esc({ clientKey, customerKey, t });
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>뽑공 프리미엄 구독</title>
+<title>뽑공 Plus 구독</title>
 <script src="https://js.tosspayments.com/v2/standard"></script>
 <style>
 body{margin:0;padding:32px 20px;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#f3e7d3;color:#1d2742;text-align:center}
@@ -19,7 +19,7 @@ h1{font-size:24px;margin:0 0 6px}.price{font-size:30px;font-weight:800;margin:14
 button{margin-top:22px;width:100%;border:0;border-radius:16px;padding:16px;font-size:17px;font-weight:700;background:#1d2742;color:#fffaf0;box-shadow:0 4px 0 #0e1428}
 #msg{margin-top:14px;color:#e0453a;font-size:14px;min-height:20px}
 </style></head><body><div class="card">
-<h1>뽑공 프리미엄</h1>
+<h1>뽑공 Plus</h1>
 <div class="price">월 ${Number(amount).toLocaleString('ko-KR')}원</div>
 <div class="sub">카드를 등록하면 바로 첫 달이 결제되고<br>한 달마다 자동으로 결제돼요. 언제든 앱에서 해지할 수 있어요.</div>
 <button id="go">카드 등록하고 구독하기</button><div id="msg"></div>

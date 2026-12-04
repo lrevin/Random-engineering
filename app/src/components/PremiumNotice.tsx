@@ -43,7 +43,7 @@ export function PremiumNoticeHost() {
   return (
     // 다른 모달(로드맵 등) 위에서도 보이도록 Modal로 띄움
     <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-    <Pressable onPress={close} style={{ flex: 1, alignItems: "center", justifyContent: "center" }} accessibilityRole="alert" accessibilityLabel="프리미엄 전용 기능이에요">
+    <Pressable onPress={close} style={{ flex: 1, alignItems: "center", justifyContent: "center" }} accessibilityRole="alert" accessibilityLabel="뽑공 Plus 전용 기능이에요">
       <Animated.View style={{
         opacity: fade,
         transform: [{ scale }],
@@ -51,7 +51,7 @@ export function PremiumNoticeHost() {
         backgroundColor: c.paper, borderWidth: 2, borderColor: c.gold, ...shadow(c, 3),
       }}>
         <Icon name="crown" size={44} />
-        <T size={17} weight="bold" center>프리미엄 전용 기능이에요</T>
+        <T size={17} weight="bold" center>뽑공 Plus 전용 기능이에요</T>
       </Animated.View>
     </Pressable>
     </Modal>

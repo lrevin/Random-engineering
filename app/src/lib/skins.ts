@@ -33,7 +33,7 @@ export const THEMES: ThemeDef[] = [
   { id: "vermilion", name: "주홍 등불", desc: "등불이 켜진 듯 따뜻한 살구빛에 선명한 주홍이 타오르는 테마", price: 1200 },
   { id: "ocean", name: "오션 블루", desc: "맑은 하늘빛 바탕에 깊은 바다 남색과 파란 물결이 시원한 테마", price: 1200 },
   { id: "matcha", name: "벚꽃 말차", desc: "말차 초록 위로 벚꽃 분홍이 피어나는 봄 찻집 같은 테마", price: 2000 },
-  { id: "prism", name: "프리즘 오팔", desc: "오팔 보석처럼 분홍 · 라일락 · 하늘빛이 번지고, 버튼에 홀로그램 빛이 흐르는 프리미엄 전용 테마", price: 0, premium: true },
+  { id: "prism", name: "프리즘 오팔", desc: "오팔 보석처럼 분홍 · 라일락 · 하늘빛이 번지고, 버튼에 홀로그램 빛이 흐르는 뽑공 Plus 전용 테마", price: 0, premium: true },
   { id: "obsidian", name: "옵시디언 골드", desc: "흑요석처럼 깊은 검정에 금빛이 번지는 고급스러운 어두운 테마", price: 2000 },
   { id: "midnight", name: "미드나잇 네온", desc: "깊은 밤하늘에 하늘빛 · 보랏빛 네온이 흐르는 어두운 테마", price: 2000 },
   { id: "eclipse", name: "블러드 이클립스", desc: "달이 해를 가린 순간, 검붉은 하늘에 불꽃 코로나가 타오르는 오답 보스전 전용 테마", price: 0, boss: true },

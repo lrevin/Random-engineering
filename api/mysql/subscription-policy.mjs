@@ -5,7 +5,7 @@ export const SUB_BONUS_GEARS = 300;
 /** 자동결제가 실패하면 하루 간격으로 이만큼까지 다시 시도하고, 그래도 안 되면 구독 종료 */
 export const SUB_MAX_ATTEMPTS = 3;
 export const SUB_RETRY_MS = 24 * 3600 * 1000;
-export const SUB_ORDER_NAME = '뽑공 프리미엄 1개월';
+export const SUB_ORDER_NAME = '뽑공 Plus 1개월';
 
 /** 한 달 뒤 같은 날 (31일 → 다음 달 마지막 날) */
 export function addMonth(d) {

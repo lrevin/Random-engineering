@@ -28,13 +28,13 @@ export function SubscriptionPanel() {
   };
   const subscribe = () => run(async () => {
     const r = await startSubscription();
-    if (r.result === "success") setNotice({ text: `프리미엄이 시작됐어요! 톱니바퀴 ${SUB_BONUS_GEARS}개를 받았어요.`, ok: true });
+    if (r.result === "success") setNotice({ text: `뽑공 Plus가 시작됐어요! 톱니바퀴 ${SUB_BONUS_GEARS}개를 받았어요.`, ok: true });
     else if (r.result === "fail") setNotice({ text: subscriptionMessage(r.code), ok: false });
   });
   const askCancel = () => showDialog({
     icon: "warning",
     title: "구독을 해지할까요?",
-    message: `${monthDay(sub?.currentPeriodEnd ?? null)}까지는 프리미엄을 그대로 쓸 수 있고, 그 뒤로는 결제되지 않아요.`,
+    message: `${monthDay(sub?.currentPeriodEnd ?? null)}까지는 뽑공 Plus를 그대로 쓸 수 있고, 그 뒤로는 결제되지 않아요.`,
     buttons: [
       { text: "계속 쓰기", style: "cancel" },
       { text: "해지하기", style: "destructive", onPress: () => run(async () => { await cancelSubscription(); setNotice({ text: "해지했어요. 남은 기간은 계속 쓸 수 있어요.", ok: true }); }) },

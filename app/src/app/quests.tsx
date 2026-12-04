@@ -12,7 +12,7 @@ import { PERIODS, untilEnd, type Period } from "@/lib/quests";
 import { radius, raised, screenBg, shadow, useColors } from "@/theme";
 
 const ORDER: Period[] = ["day", "week", "month", "premium"];
-const BOX: Record<Period, string> = { day: "오늘의 보너스 상자", week: "이번 주 보너스 상자", month: "이번 달 보너스 상자", premium: "프리미엄 보너스 상자" };
+const BOX: Record<Period, string> = { day: "오늘의 보너스 상자", week: "이번 주 보너스 상자", month: "이번 달 보너스 상자", premium: "뽑공 Plus 보너스 상자" };
 /** 탭마다 다른 상자 카드 색 [시작, 끝, 아래 테두리]. 일일은 테마의 짙은 색 (홈의 오늘의 주제 칸과 같음) */
 const TONE: Record<Exclude<Period, "day">, [string, string, string]> = {
   week: ["#234d7a", "#3f7ca9", "#183757"], month: ["#4b3573", "#7f5fa3", "#352452"], premium: ["#5c4018", "#9a6d2f", "#402b0e"],
@@ -121,7 +121,7 @@ export default function Quests() {
               {q.quests.map((x, i) => (
                 <View key={x.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < q.doneCount ? "#ffd97a" : "rgba(255,250,240,0.3)" }} />
               ))}
-              <T size={14} weight="bold" style={{ ...light, marginLeft: 6 }}>{q.doneCount} / {q.quests.length}</T>
+              <T size={14} weight="bold" style={{ ...light, marginLeft: q.empty ? 0 : 6 }}>{q.doneCount} / {q.quests.length || 3}</T>
             </View>
           )}
         </View>
@@ -133,15 +133,15 @@ export default function Quests() {
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
           <T size={19} weight="bold">{PERIODS[tab].title}</T>
-          <T size={13} color="muted">{q.locked ? `회원 전용 ${q.quests.length}개` : doing ? `진행 중 ${doing}개` : "모두 완료"}</T>
+          <T size={13} color="muted">{q.empty ? "" : q.locked ? `회원 전용 ${q.quests.length}개` : doing ? `진행 중 ${doing}개` : "모두 완료"}</T>
         </View>
 
         {/* 프리미엄 탭: 무료 회원에게는 잠금 안내 */}
         {q.locked && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line2, backgroundColor: c.goldSoft }}>
             <Icon name="lock" size={26} color={c.ink} />
-            <T size={16} weight="bold" numberOfLines={1} style={{ flex: 1 }}>프리미엄 회원 전용</T>
-            <Pressable onPress={() => { tap(); router.push("/premium"); }} accessibilityRole="button" accessibilityLabel="프리미엄 알아보기"
+            <T size={16} weight="bold" numberOfLines={1} style={{ flex: 1 }}>뽑공 Plus 회원 전용</T>
+            <Pressable onPress={() => { tap(); router.push("/premium"); }} accessibilityRole="button" accessibilityLabel="뽑공 Plus 알아보기"
               style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.sm, backgroundColor: "#54386f", ...raised("#3a2450", pressed, 3) })}>
               <T size={14} weight="bold" style={{ color: "#ffffff" }}>알아보기</T>
             </Pressable>
@@ -149,6 +149,7 @@ export default function Quests() {
         )}
 
         <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, paddingHorizontal: 14, ...raised(c.paperEdge, false, 3) }}>
+          {q.empty ? <T size={15} color="ink2" center style={{ paddingVertical: 24 }}>{q.empty}</T> : null}
           {q.quests.map((x, i) => (
             <QuestRow key={x.id} q={x} claimed={q.claimed(x.id)} first={!i} locked={q.locked} color={tone?.[1] ?? c.success}
               onClaim={async () => { if (await q.claim(x)) setGot(x.reward); }} />
