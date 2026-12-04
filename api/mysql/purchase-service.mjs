@@ -1,5 +1,5 @@
 import {AuthError} from '../server/auth.mjs';
-import {productPrice,extendBoost,kstDay,instant} from './purchase-policy.mjs';
+import {productPrice,itemOf,extendBoost,kstDay,instant,isProfileLook,PREMIUM_THEMES} from './purchase-policy.mjs';
 export async function assetsState(db,id){
  await db.execute('INSERT IGNORE INTO member_assets(user_id) VALUES (?)',[id]);
  await db.execute("INSERT IGNORE INTO member_cosmetics(user_id,item_type,item_id,is_equipped,acquired_via) VALUES (?,'skin','classic',FALSE,'default')",[id]);
@@ -11,14 +11,29 @@ export async function assetsState(db,id){
  ownedSkins:items.filter(i=>i.item_type==='skin').map(i=>i.item_id),ownedTitles:items.filter(i=>i.item_type==='title').map(i=>i.item_id),
  activeSkin:items.find(i=>i.item_type==='skin'&&Number(i.is_equipped))?.item_id??'classic',activeTitle:items.find(i=>i.item_type==='title'&&Number(i.is_equipped))?.item_id??null};
 }
-export async function equip(db,id,type,item){
- if(!['skin','title'].includes(type)||!(typeof item==='string'||(type==='title'&&item===null)))throw new AuthError('invalid_operation',400);
+export async function equip(db,id,type,item,{premium=false}={}){
+ if(!['skin','title'].includes(type)||!(typeof item==='string'||(type==='title'&&item===null))||(type==='skin'&&isProfileLook(item)))throw new AuthError('invalid_operation',400);
+ // 프리미엄 전용 테마: 프리미엄인 동안만 장착, 처음 쓰면 보관함에 넣음
+ if(type==='skin'&&PREMIUM_THEMES.includes(item)){
+  if(!premium)throw new AuthError('premium_required',409);
+  await db.execute("INSERT IGNORE INTO member_cosmetics(user_id,item_type,item_id,is_equipped,acquired_via) VALUES (?,'skin',?,FALSE,'default')",[id,item]);
+ }
  if(item!==null){const [[owned]]=await db.execute('SELECT item_id FROM member_cosmetics WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);if(!owned)throw new AuthError('not_owned',409);}
  await db.execute('UPDATE member_cosmetics SET is_equipped=FALSE WHERE user_id=? AND item_type=? AND is_equipped=TRUE',[id,type]);
  if(item!==null)await db.execute('UPDATE member_cosmetics SET is_equipped=TRUE WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);
 }
 export async function purchase(db,id,product,value,now){
- const price=productPrice(product,now);if(value.balance<price)throw new AuthError('insufficient_balance',409);
+ const price=productPrice(product,now),item=itemOf(product);
+ // 하나씩 쓰는 아이템: 개수만 늘리고, 저장은 부르는 쪽의 지갑 영수증(state)이 함
+ if(item){
+  if(product==='review_ticket'&&value.state.premium)throw new AuthError('premium_unlimited',409);
+  if(value.state[item.field]>=item.max)throw new AuthError('inventory_full',409);
+  if(value.balance<price)throw new AuthError('insufficient_balance',409);
+  value.state[item.field]++;return -price;
+ }
+ // 이미 가진 꾸미기면 잔액보다 먼저 알려 줌
+ if(product!=='exam_ticket'&&product!=='xp_boost'){const [type,item]=product.split(':');const [[owned]]=await db.execute('SELECT item_id FROM member_cosmetics WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);if(owned)throw new AuthError('already_owned',409);}
+ if(value.balance<price)throw new AuthError('insufficient_balance',409);
  const a=value.assets;
  if(product==='exam_ticket'){
   if(value.state.premium)throw new AuthError('premium_unlimited',409);
@@ -31,7 +46,8 @@ export async function purchase(db,id,product,value,now){
   const [[owned]]=await db.execute('SELECT item_id FROM member_cosmetics WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);
   if(owned)throw new AuthError('already_owned',409);
   await db.execute("INSERT INTO member_cosmetics(user_id,item_type,item_id,acquired_via) VALUES (?,?,?,'purchase')",[id,type,item]);
-  await equip(db,id,type,item);
+  // 프로필 그림은 보관만 하고 쓰던 테마는 그대로 둔다
+  if(!isProfileLook(item))await equip(db,id,type,item);
  }
  return -price;
 }

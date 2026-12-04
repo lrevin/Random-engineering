@@ -11,31 +11,22 @@ import { SectionTitle, StatGrid, StatTile } from "@/components/StatTile";
 import { Btn, Card, T, tap } from "@/components/ui";
 import { ACHIEVEMENT_GROUPS, achievements, type AchievementExtra } from "@/lib/achievements";
 import { useApp } from "@/lib/app-state";
+import { useProfileLook } from "@/lib/profile-look";
+import { Avatar, ProfileBackdrop } from "@/components/ProfileLook";
 import { readExamStore } from "@/lib/exam";
 import { readDone } from "@/lib/review";
 import { titleById, useCosmetics } from "@/lib/skins";
-import { TitleBadge } from "./skins";
+import { TitleBadge } from "@/components/TitleBadge";
 import { domainRanks, userLevel } from "@/lib/rank";
 import { getFriends, socialEnabled } from "@/lib/social";
+import { getRanking } from "@/lib/leaderboard";
+import { weekXp } from "@/lib/report";
 import { calcStreak, isBattleRecord, isRecognizedStudy } from "@/lib/stats";
-import { radius, raised, shadow, useColors } from "@/theme";
+import { radius, raised, screenBg, shadow, useColors } from "@/theme";
 
 /** 슬롯 릴 무늬 (프로필 위 남색 배경) */
-function ReelPattern() {
-  const cols = [0, 1, 2, 3, 4, 5, 6];
-  return (
-    <View style={{ position: "absolute", inset: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6, opacity: 0.1 }} pointerEvents="none">
-      {cols.map((i) => (
-        <View key={i} style={{ gap: 10, marginTop: i % 2 ? -26 : -6 }}>
-          {[0, 1, 2, 3, 4].map((k) => <View key={k} style={{ width: 40, height: 46, borderRadius: 10, backgroundColor: "#fffaf0" }} />)}
-        </View>
-      ))}
-    </View>
-  );
-}
-
 export default function Profile() {
-  const { prefs, uid, xp, records, keptDays, freezes, gears, questClaims } = useApp();
+  const { mode, prefs, uid, xp, records, keptDays, freezes, gears, questClaims } = useApp();
   const c = useColors();
   const [friends, setFriends] = useState<number | null>(null);
 
@@ -43,8 +34,17 @@ export default function Profile() {
     if (!socialEnabled) return;
     getFriends().then((s) => setFriends(s.friends.length)).catch(() => {});
   }, []));
+  // 이번 주 경험치: 회원은 서버 주간 랭킹 값(스피드런 포함), 아니면 이 휴대폰 기록으로 계산
+  const localWeekXp = useMemo(() => weekXp(records), [records]);
+  const [serverWeekXp, setServerWeekXp] = useState<number | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (mode !== "user") { setServerWeekXp(null); return; }
+    getRanking("weekly", 1).then((r) => setServerWeekXp(r.me?.value ?? 0)).catch(() => setServerWeekXp(null));
+  }, [mode]));
+  const weekly = serverWeekXp ?? localWeekXp;
 
   const name = prefs.nickname || "나";
+  const look = useProfileLook();
   const lv = userLevel(xp);
   const { streak } = calcStreak(records, new Date(), keptDays);
   const ranks = useMemo(() => domainRanks(records), [records]);
@@ -78,25 +78,28 @@ export default function Profile() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: c.bg }}>
+    <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, ...screenBg(c) }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* 위: 남색 배경 + 큰 프로필 그림 */}
-        <View style={{ height: 210, backgroundColor: "#1d2742", overflow: "hidden" }}>
-          <ReelPattern />
-          <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 16 }}>
-            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기">
-              <Icon name="close" size={24} color="#fffaf0" />
+        {/* 위: 고른 배경 + 큰 프로필 캐릭터 */}
+        <View style={{ height: 210, overflow: "hidden" }}>
+          <ProfileBackdrop id={look.backdrop} />
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14 }}>
+            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기"
+              style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14,20,36,0.35)" }}>
+              <Icon name="close" size={20} color="#fffaf0" />
             </Pressable>
-            <Pressable onPress={() => router.navigate("/settings")} hitSlop={10} accessibilityRole="button" accessibilityLabel="설정">
-              <Icon name="gear" size={30} />
+            <Pressable onPress={() => { tap(); router.push("/profile-edit"); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="프로필 수정"
+              style={({ pressed }) => ({
+                flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingLeft: 10, paddingRight: 13, borderRadius: radius.pill,
+                backgroundColor: pressed ? "rgba(14,20,36,0.55)" : "rgba(14,20,36,0.35)", borderWidth: 1, borderColor: "rgba(255,250,240,0.3)",
+              })}>
+              <Icon name="pencil" size={20} />
+              <T size={14} weight="semibold" style={{ color: "#fffaf0" }}>프로필 수정</T>
             </Pressable>
           </View>
           <View style={{ position: "absolute", bottom: -2, alignSelf: "center", alignItems: "center" }}>
-            <View style={{
-              width: 128, height: 128, borderRadius: 64, backgroundColor: "#f7b500", borderWidth: 6, borderColor: "#fffaf0",
-              alignItems: "center", justifyContent: "center", marginBottom: 14, boxShadow: "0px 6px 0px #c98f00",
-            }}>
-              <T size={56} weight="bold" style={{ color: "#1d2742", lineHeight: 66 }}>{name.slice(0, 1)}</T>
+            <View style={{ borderRadius: 70, borderWidth: 6, borderColor: "#fffaf0", marginBottom: 14, boxShadow: "0px 6px 0px rgba(0,0,0,0.22)" }}>
+              <Avatar id={look.avatar} name={name} size={116} />
             </View>
           </View>
         </View>
@@ -105,7 +108,7 @@ export default function Profile() {
           {/* 이름 · UID */}
           <View style={{ alignItems: "center", gap: 6, marginTop: 10 }}>
             <T size={26} weight="bold">{name}</T>
-            {activeTitle && <TitleBadge t={activeTitle} />}
+            {activeTitle && <TitleBadge t={activeTitle} size={16} />}
             <T size={14} color="muted">
               @{uid || "--------"}{stats.since ? ` · ${stats.since.getFullYear()}년 ${stats.since.getMonth() + 1}월부터 공부 중` : ""}
             </T>
@@ -146,7 +149,7 @@ export default function Profile() {
           <SectionTitle title="학습 현황" />
           <StatGrid>
             <StatTile icon={<Icon name="flame" size={30} />} value={`${streak}일`} label="연속 공부" dim={!streak} />
-            <StatTile icon={<Icon name="bolt" size={30} />} value={`${xp.toLocaleString()} XP`} label="누적 경험치" />
+            <StatTile icon={<Icon name="bolt" size={30} />} value={`${weekly.toLocaleString()} XP`} label="이번 주 경험치" dim={!weekly} />
             <StatTile icon={<TierIcon index={Math.max(0, stats.best)} size={30} />} value={stats.engineers ? `${stats.engineers}개` : stats.best >= 0 ? ["브론즈", "실버", "골드", "플래티넘", "다이아", "엔지니어"][stats.best] : "-"} label={stats.engineers ? "엔지니어 랭크 분야" : "최고 분야 랭크"} dim={stats.best < 0} />
             <StatTile icon={<Icon name="gear" size={30} />} value={`${gears}개`} label={freezes ? `톱니바퀴 · 보호권 ${freezes}개` : "톱니바퀴"} />
           </StatGrid>

@@ -12,12 +12,17 @@ import { Icon } from "@/components/Icon";
 import { Btn, T } from "@/components/ui";
 import { installGlobalErrorReporter, reportClientError } from "@/lib/error-report";
 import { BattleWatcher } from "@/components/BattleWatcher";
+import { GearFlyLayer } from "@/components/GearFly";
+import { useThemeLauncher } from "@/lib/theme-launcher";
+import { setThemePremium, useActiveThemeId } from "@/lib/skins";
+import { noteTouch } from "@/lib/gear-fly";
 import { showDialog, DialogHost } from "@/components/Dialog";
+import { PremiumNoticeHost } from "@/components/PremiumNotice";
 import { initAds } from "@/lib/ads";
 import { initSfx } from "@/lib/sfx";
 import { StreakSheet } from "@/components/StreakSheet";
 import { AppProvider, useApp } from "@/lib/app-state";
-import { useColors } from "@/theme";
+import { screenBg, useColors } from "@/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -28,7 +33,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const c = useColors();
   useEffect(() => { reportClientError(error, "screen"); }, [error]);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+    <SafeAreaView style={{ flex: 1, ...screenBg(c) }}>
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 28, gap: 14 }}>
         <Icon name="warning" size={56} />
         <T size={22} weight="bold" center>화면을 여는 중에 문제가 생겼어요</T>
@@ -43,11 +48,15 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 function RootNav() {
-  const { ready, mode, onboarded, walletNotice } = useApp();
+  const { ready, mode, onboarded, walletNotice, premium } = useApp();
+  // 프리미엄이 끝나면 프리미엄 전용 테마 대신 클래식으로
+  useEffect(() => { setThemePremium(premium); }, [premium]);
   const [catalogReady,setCatalogReady]=useState(false);
   const [,setCatalogRevision]=useState(0);
   useEffect(()=>{let alive=true;restoreCatalog().finally(()=>{if(alive)setCatalogReady(true);syncCatalog().then(changed=>{if(alive&&changed)setCatalogRevision(x=>x+1);}).catch(()=>{});});return()=>{alive=false;};},[]);
   const c = useColors();
+  // 홈 화면 아이콘 · 시작 화면도 지금 테마로 (앱이 백그라운드로 갈 때 바꿈)
+  useThemeLauncher(useActiveThemeId());
   useEffect(()=>{if(walletNotice)showDialog({title:"재화 안내",message:walletNotice,buttons:[{text:"확인"}]});},[walletNotice]);
   const [fontsLoaded, fontError] = useFonts({
     IBMPlexSansKR_400Regular, IBMPlexSansKR_500Medium, IBMPlexSansKR_600SemiBold, IBMPlexSansKR_700Bold,
@@ -65,9 +74,10 @@ function RootNav() {
   const flow = { headerShown: false, gestureEnabled: false, animation: "fade" } as const;
 
   return (
-    <>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+    // 누른 위치를 기억해 두면 톱니바퀴를 받았을 때 그 자리에서 날아가는 연출의 출발점이 됨
+    <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      <StatusBar style={c.mode === "dark" ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: screenBg(c) }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!started}>
           <Stack.Screen name="welcome" />
@@ -85,20 +95,37 @@ function RootNav() {
           <Stack.Screen name="interests" options={{ presentation: "modal" }} />
           <Stack.Screen name="history" />
           <Stack.Screen name="profile" options={{ presentation: "modal" }} />
+          <Stack.Screen name="profile-edit" />
           <Stack.Screen name="quests" options={{ presentation: "modal" }} />
+          <Stack.Screen name="streak" options={{ presentation: "modal" }} />
           <Stack.Screen name="exam" options={flow} />
           <Stack.Screen name="recall" options={flow} />
           <Stack.Screen name="speed" options={flow} />
+          <Stack.Screen name="boss" options={flow} />
+          <Stack.Screen name="team" />
           <Stack.Screen name="report" options={{ presentation: "modal" }} />
           <Stack.Screen name="roadmap" options={{ presentation: "modal" }} />
           <Stack.Screen name="recent" options={{ presentation: "modal" }} />
           <Stack.Screen name="certs" options={{ presentation: "modal" }} />
           <Stack.Screen name="skins" options={{ presentation: "modal" }} />
+          <Stack.Screen name="machines" options={{ presentation: "modal" }} />
+          <Stack.Screen name="stages" options={{ presentation: "modal" }} />
+          <Stack.Screen name="titles" options={{ presentation: "modal" }} />
+          <Stack.Screen name="premium" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
+          <Stack.Screen name="items" options={{ presentation: "modal" }} />
+          <Stack.Screen name="cosmetics" options={{ presentation: "modal" }} />
           <Stack.Screen name="review" options={flow} />
+          <Stack.Screen name="match" />
+          <Stack.Screen name="recent-battles" />
+          <Stack.Screen name="friend" options={{ presentation: "modal" }} />
+          <Stack.Screen name="billing" options={{ animation: "none" }} />
+          <Stack.Screen name="auth/kakao" options={{ animation: "none" }} />
+          <Stack.Screen name="ranking" />
           <Stack.Screen name="battle" options={flow} />
         </Stack.Protected>
         <Stack.Protected guard={mode !== "user"}>
           <Stack.Screen name="login" options={{ presentation: "modal" }} />
+          <Stack.Screen name="forgot-password" options={{ presentation: "modal" }} />
           <Stack.Screen name="signup" options={{ presentation: "modal" }} />
         </Stack.Protected>
         <Stack.Screen name="privacy" options={{ presentation: "modal" }} />
@@ -106,7 +133,9 @@ function RootNav() {
       {inApp && <StreakSheet />}
       {inApp && <BattleWatcher />}
       <DialogHost />
-    </>
+      <PremiumNoticeHost />
+      {inApp && <GearFlyLayer />}
+    </View>
   );
 }
 

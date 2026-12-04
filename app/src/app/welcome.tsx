@@ -1,65 +1,91 @@
-import { router } from "expo-router";
 import { useState } from "react";
+import { Image, useWindowDimensions, View } from "react-native";
+import { showDialog } from "@/components/Dialog";
+import { EngineeringBackdrop } from "@/components/EngineeringBackdrop";
+import { GoogleButton } from "@/components/GoogleButton";
 import { KakaoButton } from "@/components/KakaoButton";
-import { Image, useColorScheme, useWindowDimensions, View } from "react-native";
-import { Btn, Card, Screen, T } from "@/components/ui";
-import { APP_NAME, APP_SUBTITLE, APP_TAGLINE } from "@/config";
-import { useApp } from "@/lib/app-state";
-import { useColors } from "@/theme";
+import { Screen, T } from "@/components/ui";
+import { APP_NAME, APP_SUBTITLE } from "@/config";
+import { radius, shadow, useColors } from "@/theme";
 
-const STEPS = [
-  { n: "1", title: "뽑기", body: "관심 분야에서 랜덤 주제 하나" },
-  { n: "2", title: "15분 공부", body: "AI 없이 위키·백과사전으로" },
-  { n: "3", title: "퀴즈 7문제", body: "AI가 새로 낸 문제 + 기본 문제, 맞힐수록 레벨 UP" },
-];
-
+/**
+ * 시작 화면
+ * - 위: 큰 로고 타일(뒤에 살짝 기울어진 받침 타일) + 굵은 앱 이름 + 한 줄 소개
+ * - 아래: 카카오 · 구글 시작 버튼 두 개만 둥근 카드에 묶음 (두 버튼 크기 동일)
+ */
 export default function Welcome() {
   const { width } = useWindowDimensions();
-  const markH = Math.min(width * 0.28, 120);
-  const { startGuest } = useApp();
+  // 로고 타일: 화면 폭의 절반 남짓, 큰 폰에서도 230을 넘지 않게
+  const tile = Math.min(width * 0.56, 230);
+  const markH = tile * 0.7;
   const c = useColors();
-  const dark = useColorScheme() === "dark";
+  const dark = c.mode === "dark";
   const [err, setErr] = useState("");
+
+  // 구글 로그인은 서버 연결 전이라 안내만 띄움
+  const google = () => showDialog({ icon: "clock", title: "구글 로그인 준비 중", message: "곧 구글 계정으로도 시작할 수 있어요. 지금은 카카오로 시작해 주세요." });
+
   return (
-    <Screen scroll contentStyle={{ flexGrow: 1, justifyContent: "space-between" }}>
-      <View style={{ gap: 10, marginTop: 40 }}>
-        {/* 슬롯머신 아이콘만 두고, 그 왼쪽 끝에 이름 줄을 맞춤 */}
-        <Image
-          source={dark ? require("../../assets/logo-mark-dark.png") : require("../../assets/logo-mark.png")}
-          accessibilityLabel={`${APP_NAME} 로고`}
-          style={{ width: markH * (404 / 360), height: markH }}
-          resizeMode="contain"
-        />
-        <T size={30} weight="bold" style={{ marginTop: 14, letterSpacing: -0.6 }}>
-          <T size={30} weight="bold" color="accent">{APP_NAME}</T>
-          <T size={30} weight="bold" color="muted">{"  -  "}</T>
-          {APP_SUBTITLE}
+    <Screen scroll contentStyle={{ flexGrow: 1, justifyContent: "space-between", paddingBottom: 12 }}>
+      {/* 배경에 흩어진 옅은 공학 아이콘 */}
+      <EngineeringBackdrop />
+      <View style={{ flexGrow: 1, alignItems: "center", justifyContent: "center", paddingVertical: 28 }}>
+        {/* 로고 타일: 뒤 받침 타일을 기울여 겹친 모양 */}
+        <View style={{ width: tile * 1.3, height: tile * 1.2, alignItems: "center", justifyContent: "center", marginBottom: 22 }}>
+          <View
+            style={{
+              position: "absolute", width: tile * 1.05, height: tile * 1.05, borderRadius: tile * 0.26,
+              backgroundColor: c.line, opacity: dark ? 0.9 : 0.75, transform: [{ rotate: "-10deg" }, { translateX: -tile * 0.08 }, { translateY: tile * 0.05 }],
+            }}
+          />
+          <View
+            style={{
+              width: tile, height: tile, borderRadius: tile * 0.24, backgroundColor: c.paper,
+              borderWidth: 1, borderColor: c.line, alignItems: "center", justifyContent: "center", ...shadow(c, 3),
+            }}
+          >
+            <Image
+              source={dark ? require("../../assets/logo-mark-dark.png") : require("../../assets/logo-mark.png")}
+              accessibilityLabel={`${APP_NAME} 로고`}
+              style={{ width: markH * (404 / 360), height: markH }}
+              resizeMode="contain"
+            />
+          </View>
+        </View>
+        {/* 앱 이름: 크고 굵게 + 아래로 겹치는 금색 그림자로 로고 글자처럼 */}
+        <T
+          size={58}
+          weight="bold"
+          center
+          style={{
+            color: c.navy, letterSpacing: -2, lineHeight: 70,
+            textShadowColor: c.gold, // Android는 반경 0이면 그림자를 안 그려서 1로 둠
+            textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 1,
+          }}
+        >
+          {APP_NAME}
         </T>
-        <T size={16} color="ink2">{APP_TAGLINE}</T>
+        <T size={18} weight="medium" color="ink2" center style={{ marginTop: 4, letterSpacing: -0.3 }}>{APP_SUBTITLE}</T>
       </View>
 
-      <Card accent style={{ gap: 14 }}>
-        {STEPS.map((s) => (
-          <View key={s.n} style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-            <View style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: c.navy, alignItems: "center", justifyContent: "center" }}>
-              <T weight="bold" color="navyInk">{s.n}</T>
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T size={17} weight="semibold">{s.title}</T>
-              <T size={14} color="muted">{s.body}</T>
-            </View>
-          </View>
-        ))}
-      </Card>
-
-      <View style={{ gap: 10 }}>
+      {/* 시작 버튼 카드 */}
+      <View
+        style={{
+          backgroundColor: c.paper, borderRadius: radius.lg + 6, borderWidth: 1, borderColor: c.line,
+          paddingHorizontal: 18, paddingTop: 20, paddingBottom: 16, gap: 12, ...shadow(c, 2),
+        }}
+      >
         <KakaoButton label="카카오로 시작하기" onError={setErr} />
+        {/* 또는 구분선 */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 4 }}>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+          <T size={13} color="muted">또는</T>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+        </View>
+        <GoogleButton onPress={google} />
         {err ? <T color="accent" center>{err}</T> : null}
-        <Btn title="이메일로 시작하기" variant="accent" size="lg" onPress={() => router.push("/signup")} />
-        <Btn title="이미 계정이 있어요" size="lg" onPress={() => router.push("/login")} />
-        <Btn title="로그인 없이 둘러보기" variant="ghost" onPress={startGuest} />
         <T size={11} color="muted" center>
-          카카오로 시작하면 만 14세 이상이며 이용약관과 개인정보 수집·이용에 동의한 것으로 봐요.
+          시작하면 만 14세 이상이며 이용약관과{"\n"}개인정보 수집·이용에 동의한 것으로 봐요.
         </T>
       </View>
     </Screen>

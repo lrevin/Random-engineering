@@ -36,7 +36,7 @@ test('MySQL profiles and seven-day account deletion',async t=>{
   return {status:r.status,data:r.status===204?null:await r.json()};
  };
  const signup=async name=>{const r=await request('/auth/signup',{method:'POST',body:{email:`${prefix}-${name}@example.com`,password}});assert.equal(r.status,201);return r.data;};
- const profile={nickname:'프로필 검증',interests:['ds'],level:2,studyMinutes:15,reminderEnabled:true,reminderTime:'21:00'};
+ const profile={nickname:'프로필검증',interests:['ds'],level:2,studyMinutes:15,reminderEnabled:true,reminderTime:'21:00'};
  const a=await signup('a'),b=await signup('b');
  await t.test('profile requires auth and missing own profile returns 404',async()=>{
   assert.equal((await request('/me/profile')).status,401);
@@ -48,6 +48,37 @@ test('MySQL profiles and seven-day account deletion',async t=>{
   assert.equal((await request('/me/profile',{token:b.accessToken})).status,404);
   r=await request('/me/profile',{method:'PUT',token:a.accessToken,body:{...profile,nickname:' 수정 이름 ',reminderEnabled:false}});
   assert.equal(r.status,200);assert.equal(r.data.profile.nickname,'수정 이름');assert.equal(r.data.profile.reminderEnabled,false);
+  assert.equal(r.data.nicknameCharged,0,'첫 닉네임 변경은 무료');
+  // 새 닉네임은 2~5자
+  assert.equal((await request('/me/profile',{method:'PUT',token:a.accessToken,body:{...profile,nickname:'가나다라마바'}})).data.error,'nickname_length');
+  // 두 번째 변경부터 톱니바퀴 50개: 시작 톱니바퀴 30개라 부족
+  r=await request('/me/profile',{method:'PUT',token:a.accessToken,body:{...profile,nickname:'두번째'}});
+  assert.equal(r.status,409);assert.equal(r.data.error,'insufficient_balance');
+  // 같은 닉네임으로 다른 설정만 바꾸는 건 무료
+  r=await request('/me/profile',{method:'PUT',token:a.accessToken,body:{...profile,nickname:'수정 이름',reminderEnabled:false,level:3}});
+  assert.equal(r.status,200);assert.equal(r.data.nicknameCharged,0);
+ });
+ await t.test('테마 구매 후 닉네임 변경해도 지갑 상태·자산을 보존하고 최신 revision을 반환한다',async()=>{
+  const c=await signup('wallet'),token=c.accessToken;
+  assert.equal((await request('/me/profile',{method:'PUT',token,body:{...profile,nickname:'변경전'}})).status,200);
+  await request('/me/wallet',{token});
+  await db.execute('UPDATE wallets SET balance=3000 WHERE user_id=?',[c.user.id]);
+  for(const body of [{action:'buy_freeze'},{action:'buy_battle_ticket'},{action:'spend',payload:{product:'skin:honey'}}]){
+   assert.equal((await request('/me/wallet/operations',{method:'POST',token,body:{requestId:randomUUID(),...body}})).status,200);
+  }
+  const before=(await request('/me/wallet',{token})).data;
+  const changed=await request('/me/profile',{method:'PUT',token,body:{...profile,nickname:'변경후'}});
+  assert.equal(changed.status,200);assert.equal(changed.data.nicknameCharged,0);
+  const result=await request('/me/wallet',{token});assert.equal(result.status,200);
+  assert.deepEqual(result.data.state,before.state);assert.deepEqual(result.data.assets,before.assets);assert.equal(result.data.balance,before.balance);
+  assert(BigInt(result.data.revision)>BigInt(before.revision));
+  const paid=await request('/me/profile',{method:'PUT',token,body:{...profile,nickname:'재변경'}});assert.equal(paid.status,200);assert.equal(paid.data.nicknameCharged,50);
+  const after=(await request('/me/wallet',{token})).data;assert.equal(after.balance,before.balance-50);assert.deepEqual(after.state,before.state);assert.deepEqual(after.assets,before.assets);
+ });
+ await t.test('지갑 상태 이력이 없는 최초 닉네임 변경 후에도 지갑을 조회한다',async()=>{
+  const c=await signup('empty-wallet'),token=c.accessToken;
+  for(const nickname of ['첫이름','새이름'])assert.equal((await request('/me/profile',{method:'PUT',token,body:{...profile,nickname}})).status,200);
+  const result=await request('/me/wallet',{token});assert.equal(result.status,200);assert.equal(result.data.balance,30);assert.equal(result.data.state.freeTickets,2);assert.equal(result.data.state.freezes,0);assert(BigInt(result.data.revision)>0n);
  });
  await t.test('invalid profile rejected and existing profile remains unchanged',async()=>{
   for(const change of [{nickname:'  '},{nickname:'가'.repeat(21)},{interests:['ds','ds']},{interests:['missing-category']},{level:4},{level:1.5},{studyMinutes:0},{studyMinutes:121},{reminderEnabled:1},{reminderTime:'25:00'}]){
@@ -59,19 +90,18 @@ test('MySQL profiles and seven-day account deletion',async t=>{
  await t.test('deletion marks only caller, revokes sessions and blocks old access immediately',async()=>{
   const second=await request('/auth/login',{method:'POST',body:{email:a.user.email,password}});
   pending=await request('/me',{method:'DELETE',token:a.accessToken,body:{userId:b.user.id}});assert.equal(pending.status,202);
-  assert.equal(pending.data.status,'deleting');assert.equal(new Date(pending.data.deleteAfter)-new Date(pending.data.deletionRequestedAt),7*86400000);
+  assert.equal(pending.data.status,'deleting');assert.equal(new Date(pending.data.deleteAfter)-new Date(pending.data.deletionRequestedAt),30*86400000);
   const [[user]]=await db.execute('SELECT status,auth_version FROM users WHERE id=?',[a.user.id]);assert.equal(user.status,'deleting');assert.equal(user.auth_version,2);
   for(const token of [a.accessToken,second.data.accessToken])assert.equal((await request('/auth/me',{token})).status,401);
   assert.equal((await request('/auth/refresh',{method:'POST',body:{refreshToken:second.data.refreshToken}})).status,401);
   assert.equal((await request('/me/profile',{token:a.accessToken})).status,401);
   assert.equal((await request('/auth/me',{token:b.accessToken})).status,200);
  });
- await t.test('cancellation needs password, restores profile but never revives old tokens',async()=>{
+ await t.test('30일 안에 다시 로그인하면 탈퇴 철회 (비밀번호 필요, 예전 토큰은 살아나지 않음)',async()=>{
   assert.equal((await request('/auth/cancel-deletion',{method:'POST',body:{email:a.user.email,password:'Wrong-Test-42!'}})).status,401);
-  assert.equal((await request('/auth/login',{method:'POST',body:{email:a.user.email,password}})).data.error,'account_deleting');
-  assert.equal((await request('/auth/cancel-deletion',{method:'POST',body:{email:a.user.email,password}})).status,200);
+  assert.equal((await request('/auth/login',{method:'POST',body:{email:a.user.email,password:'Wrong-Test-42!'}})).status,401);
+  const login=await request('/auth/login',{method:'POST',body:{email:a.user.email,password}});assert.equal(login.status,200);assert.equal(login.data.restored,true);
   assert.equal((await request('/auth/me',{token:a.accessToken})).status,401);
-  const login=await request('/auth/login',{method:'POST',body:{email:a.user.email,password}});assert.equal(login.status,200);
   assert.equal((await request('/me/profile',{token:login.data.accessToken})).data.profile.nickname,'수정 이름');
   const [[user]]=await db.execute('SELECT deletion_requested_at FROM users WHERE id=?',[a.user.id]);assert.equal(user.deletion_requested_at,null);
  });
@@ -79,8 +109,9 @@ test('MySQL profiles and seven-day account deletion',async t=>{
  await t.test('cleanup keeps accounts before deadline; expired cancellation is refused',async()=>{
   await request('/me',{method:'DELETE',token:expiring.accessToken});
   assert.equal((await purgeExpiredAccounts({onlyUserIds:[expiring.user.id]})).deleted,0);
-  await db.execute('UPDATE users SET deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 8 DAY) WHERE id=?',[expiring.user.id]);
+  await db.execute('UPDATE users SET deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 31 DAY) WHERE id=?',[expiring.user.id]);
   assert.equal((await request('/auth/cancel-deletion',{method:'POST',body:{email:expiring.user.email,password}})).status,409);
+  assert.equal((await request('/auth/login',{method:'POST',body:{email:expiring.user.email,password}})).data.error,'deletion_period_expired');
  });
  const attempt=randomUUID(),record=randomUUID();
  await t.test('cleanup rolls back on failure, then deletes dependent data in FK order',async()=>{

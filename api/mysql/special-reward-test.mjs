@@ -28,7 +28,7 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   const response=await records.upload(h,{records:[body]});assert.equal(response.results[0].ok,true,JSON.stringify(response));return {record:response.results[0].record,body};
  };
  const premium=async()=>{const w=await members.wallet(h);w.state.premium=true;await db.execute('INSERT INTO wallet_operations(user_id,request_id,request_hash,action,payload,result_json) VALUES (?,?,?,?,?,?)',[a.user.id,randomUUID(),Buffer.from(hash({premium:true}),'hex'),'admin_grant','{}',JSON.stringify(w)]);};
- t.after(async()=>{for(const id of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 8 DAY) WHERE id=?",[id]);await purgeExpiredAccounts({onlyUserIds:users});await db.end();});
+ t.after(async()=>{for(const id of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 31 DAY) WHERE id=?",[id]);await purgeExpiredAccounts({onlyUserIds:users});await db.end();});
  let topicId,firstRecord,firstBody;
  await t.test('인증·후보 없음·프로필 설정 후 최초 배정',async()=>{
   await assert.rejects(activity.status(''),{code:'unauthorized'});assert.equal((await activity.status(h)).daily.topicId,null);
@@ -79,6 +79,8 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   assert.equal((await activity.status(h)).recall.length,0);clock=new Date(+clock+86400000);const due=(await activity.status(h)).recall;assert(due.some(t=>t.topicId===topicId));
   recall=await issue('recall');assert(recall.items.length<=15);assert.equal(recall.items.length%3,0);
   await assert.rejects(activity.complete(h,recall.id,{answers:[]}),{code:'invalid_answers'});
+  const one=await issue('recall',{topicId});assert.equal(one.items.length,3);assert(one.items.every(i=>i.topicId===topicId));await activity.abandon(h,one.id);
+  await assert.rejects(issue('recall',{topicId:'zz-none'}),{code:'recall_not_due'});
   const quit=await issue('recall');await activity.abandon(h,quit.id);await assert.rejects(activity.complete(h,quit.id,{answers:answers(quit)}),{code:'activity_closed'});
  });
  await t.test('복습 완료·5개 자동 지급 원자성·동시 재전송 중복 없음',async()=>{
@@ -135,7 +137,7 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   const broken=createMemberService({auth,now,connectionFactory:async()=>{const c=await connect(),execute=c.execute.bind(c);c.execute=async(sql,args)=>{if(sql.startsWith('INSERT INTO wallet_operations'))throw new Error('injected');return execute(sql,args);};return c;}});
   await assert.rejects(broken.operate(h,{requestId:randomUUID(),action:'quest',payload:{key}}),/injected/);
   let after=await members.wallet(h);assert.equal(after.balance,before.balance);assert(!after.assets.ownedSkins.includes('sprout'));
-  const request=randomUUID();await op(key,request);await op(key,request);after=await members.wallet(h);assert.equal(after.balance,before.balance+30);assert(after.assets.ownedSkins.includes('sprout'));assert(after.assets.ownedTitles.includes('t-streak7'));assert.equal(after.assets.activeSkin,before.assets.activeSkin);assert.equal(after.assets.activeTitle,before.assets.activeTitle);
+  const request=randomUUID();await op(key,request);await op(key,request);after=await members.wallet(h);assert.equal(after.balance,before.balance+30);assert(!after.assets.ownedSkins.includes('sprout'));assert(after.assets.ownedTitles.includes('t-streak7'));assert.equal(after.assets.activeSkin,before.assets.activeSkin);assert.equal(after.assets.activeTitle,before.assets.activeTitle);
   await assert.rejects(op(key),{code:'already_claimed'});
  });
 

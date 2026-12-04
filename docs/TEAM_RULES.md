@@ -50,7 +50,7 @@ git push origin --delete feature/quest-server # 다 합쳤으면 지움
 | `app/src/lib/` | 앱 로직. **서버 호출은 `auth-client.ts`·`api.ts`·`quiz.ts`·`social.ts`·`speed.ts`에서만** | 이재빈 · 김창원 |
 | `api/server/` | API 서버 진입점 (`server.mjs`), 인증(`auth.mjs`), 카카오(`kakao.mjs`) | 김창원 |
 | `api/mysql/` | 기능별 서비스(`*-service.mjs`) + 주소 처리(`*-http.mjs`) + `migrations/` (Flyway) | 김창원 |
-| `api/quiz-server/` | 퀴즈 AI 서버, 생성 문제 저장소(`pools/`) | 강건우 · 김주안 |
+| `api/llm-server/` | LLM 퀴즈 서버(강의실 PC), 출제 · 검수 지침(`prompts/`) | 강건우 · 김주안 |
 | `app/src/data/quizbank/` | 앱에 넣는 기본 문제 은행 (**주제 묶음 형식 `{ "주제id": [문제…] }`만**) | 김주안 |
 | `docs/` | 문서. 설정 방법은 `*_SETUP.md`, 기능 규칙은 기능 이름 `.md` | 모두 |
 | `scripts/` | 데이터 생성·검사 도구 (Python) | 모두 |
@@ -85,7 +85,7 @@ git push origin --delete feature/quest-server # 다 합쳤으면 지움
 
 ### 문제 은행
 - `app/src/data/quizbank/`에는 주제 묶음 형식 파일만 둡니다. 서버가 이 폴더를 그대로 읽어 DB에 넣으므로 다른 형식이 섞이면 서버 시험이 실패합니다.
-- AI가 만든 문제, 시험용 mock 데이터는 `api/quiz-server/pools/`에 둡니다(주제별 배열 형식).
+- AI가 만든 문제는 LLM 서버가 PC의 `api/llm-server/out/`에 만들고(저장소에 올리지 않음), EC2가 받아 DB에 저장합니다.
 
 ## 4. 올리기 전 검사 (모두 통과해야 `develop`에 합침)
 
@@ -119,7 +119,7 @@ cd ../api/server && npm test
 | 공개 API | `https://ppobgong.o-r.kr` (Nginx → EC2:8788 → RDS MySQL) |
 | 카카오 개발자 앱 | "뽑공" (앱 ID 1650041), 리다이렉트 `https://ppobgong.o-r.kr/auth/kakao/callback` — [KAKAO_LOGIN_SETUP.md](KAKAO_LOGIN_SETUP.md) |
 | AdMob | 앱 ID·보상형 광고 단위는 `app/app.json`, `app/src/lib/ads.ts` — [ADMOB_SETUP.md](ADMOB_SETUP.md) |
-| 마지막 마이그레이션 | V8 특수·일반 보상(2026-11-15 운영 RDS 적용 및 develop 통합). V1~V8 수정 금지. 후속 번호는 팀 작업과 확인 |
+| 마지막 마이그레이션 | V14 LLM 생성 작업(2026-11-18 운영 이력 정합화·V11~V13 적용 완료). V1~V14 수정 금지. 다음 번호 V15는 팀 작업과 조율 |
 | Nginx 필수 설정 | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` — 요청 제한이 실제 사용자 주소로 세어지게 ([client-key.mjs](../api/server/client-key.mjs)) |
 | DB 연결 | API 서버는 회원 요청에 연결 풀 사용 (`MYSQL_POOL_SIZE`, 기본 10). 스크립트는 직접 연결 |
 | 진행 현황 | [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) |

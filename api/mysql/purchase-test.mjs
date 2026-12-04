@@ -19,7 +19,7 @@ test('회원 구매·사용과 보상은 실제 MySQL 트랜잭션으로 처리'
  const op=(action,payload={},requestId=randomUUID(),header=h)=>members.operate(header,{action,payload,requestId});
  const wallet=()=>members.wallet(h);
  const funds=async n=>{await wallet();await db.execute('UPDATE wallets SET balance=? WHERE user_id=?',[n,a.user.id]);};
- t.after(async()=>{for(const id of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 8 DAY) WHERE id=?",[id]);await purgeExpiredAccounts({onlyUserIds:users});await db.end();});
+ t.after(async()=>{for(const id of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 31 DAY) WHERE id=?",[id]);await purgeExpiredAccounts({onlyUserIds:users});await db.end();});
  await t.test('인증·기본 자산·계정 격리',async()=>{
   await assert.rejects(members.wallet(''),{code:'unauthorized'});const w=await wallet();assert.equal(w.assets.examTickets,0);assert.deepEqual(w.assets.ownedSkins,['classic']);assert.equal(w.assets.activeSkin,'classic');assert.equal((await members.wallet(hb)).assets.examTickets,0);
  });
@@ -42,19 +42,19 @@ test('회원 구매·사용과 보상은 실제 MySQL 트랜잭션으로 처리'
   const results=await Promise.allSettled(Array.from({length:6},()=>op('spend',{product:'exam_ticket'})));assert.equal(results.filter(x=>x.status==='fulfilled').length,4);assert.equal((await wallet()).assets.examTickets,5);
  });
  await t.test('구매·장착·중복 소유·다른 계정 권한',async()=>{
-  const before=(await wallet()).balance;const w=await op('spend',{product:'skin:cherry'});assert.equal(w.balance,before-150);assert.equal(w.assets.activeSkin,'cherry');assert(w.assets.ownedSkins.includes('cherry'));
-  await assert.rejects(op('spend',{product:'skin:cherry'}),{code:'already_owned'});assert.equal((await wallet()).balance,before-150);
-  await assert.rejects(op('equip_cosmetic',{type:'skin',itemId:'cherry'},randomUUID(),hb),{code:'not_owned'});
+  const before=(await wallet()).balance;const w=await op('spend',{product:'skin:sunset'});assert.equal(w.balance,before-900);assert.equal(w.assets.activeSkin,'sunset');assert(w.assets.ownedSkins.includes('sunset'));
+  await assert.rejects(op('spend',{product:'skin:sunset'}),{code:'already_owned'});assert.equal((await wallet()).balance,before-900);
+  await assert.rejects(op('equip_cosmetic',{type:'skin',itemId:'sunset'},randomUUID(),hb),{code:'not_owned'});
   await op('equip_cosmetic',{type:'skin',itemId:'classic'});assert.equal((await wallet()).assets.activeSkin,'classic');
   await assert.rejects(op('spend',{product:'skin:sprout'}),{code:'product_not_available'});
-  clock=new Date('2026-11-15T00:00:00Z');await assert.rejects(op('spend',{product:'skin:snow'}),{code:'not_in_season'});
-  await op('spend',{product:'title:t-autumn'});assert.equal((await wallet()).assets.activeTitle,'t-autumn');await op('equip_cosmetic',{type:'title',itemId:null});assert.equal((await wallet()).assets.activeTitle,null);
+  await assert.rejects(op('spend',{product:'skin:cherry'}),{code:'product_not_available'});
+  await assert.rejects(op('spend',{product:'title:t-autumn'}),{code:'product_not_available'});await op('equip_cosmetic',{type:'title',itemId:null});assert.equal((await wallet()).assets.activeTitle,null);
  });
  await t.test('원장 저장 뒤 오류가 나도 차감과 지급을 모두 롤백',async()=>{
   const before=await wallet();
   const broken=createMemberService({auth,connectionFactory:async()=>{const c=await connect(),execute=c.execute.bind(c);c.execute=async(sql,args)=>{if(sql.startsWith('INSERT INTO wallet_operations'))throw new Error('injected');return execute(sql,args);};return c;}});
-  await assert.rejects(broken.operate(h,{requestId:randomUUID(),action:'spend',payload:{product:'skin:mint'}}),/injected/);
-  const after=await wallet();assert.equal(after.balance,before.balance);assert(!after.assets.ownedSkins.includes('mint'));
+  await assert.rejects(broken.operate(h,{requestId:randomUUID(),action:'spend',payload:{product:'skin:aurora'}}),/injected/);
+  const after=await wallet();assert.equal(after.balance,before.balance);assert(!after.assets.ownedSkins.includes('aurora'));
  });
  await t.test('무료 우선·구매권 소비·재전송·다음 한국 날짜 초기화·프리미엄',async()=>{
   const [[cert]]=await db.execute('SELECT id FROM certificates WHERE is_active=1 LIMIT 1');assert(cert);
@@ -83,14 +83,14 @@ test('회원 구매·사용과 보상은 실제 MySQL 트랜잭션으로 처리'
   await db.execute('UPDATE speed_runs SET awarded_xp=140 WHERE id=?',[run.runId]);const next=await speed.start(h,{requestId:randomUUID()});const [[r]]=await db.execute('SELECT questions FROM speed_runs WHERE id=?',[next.runId]);for(let p=0;p<7;p++)await speed.answer(h,next.runId,{position:p,answer:json(r.questions)[p].q.answer});assert.equal((await speed.finish(h,next.runId)).xp,10);
  });
  await t.test('최신 회원 연결 풀에서도 구매 재전송·동시 조회·연결 반환 유지',async()=>{
-  await funds(2000);useSharedPool();
+  await funds(3000);useSharedPool();
   try{
    const id=randomUUID(),before=(await wallet()).balance;
-   const result=await Promise.all([op('spend',{product:'skin:galaxy'},id),op('spend',{product:'skin:galaxy'},id)]);
-   assert(result.every(x=>x.assets.ownedSkins.includes('galaxy')));assert.equal((await wallet()).balance,before-250);
+   const result=await Promise.all([op('spend',{product:'skin:honey'},id),op('spend',{product:'skin:honey'},id)]);
+   assert(result.every(x=>x.assets.ownedSkins.includes('honey')));assert.equal((await wallet()).balance,before-500);
    await Promise.all(Array.from({length:12},()=>wallet()));
-   await assert.rejects(op('spend',{product:'skin:galaxy'}),{code:'already_owned'});
-   assert.equal((await wallet()).balance,before-250);
+   await assert.rejects(op('spend',{product:'skin:honey'}),{code:'already_owned'});
+   assert.equal((await wallet()).balance,before-500);
   }finally{await closeSharedPool();}
  });
 

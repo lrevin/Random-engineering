@@ -1,5 +1,5 @@
 import * as Crypto from "expo-crypto";
-import {mysqlAuth,authErrorMessage} from "@/lib/auth";
+import {mysqlAuth,authErrorMessage,isConnectionFailure} from "@/lib/auth";
 import {AuthApiError} from "@/lib/auth-client";
 import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
@@ -10,13 +10,14 @@ import { Badge, Btn, levelTone, Row, T, tap } from "@/components/ui";
 import { levelText, topicById } from "@/data";
 import { useApp } from "@/lib/app-state";
 import { confirmQuit } from "@/lib/confirm";
-import { loadQuiz, type QuizQuestion } from "@/lib/quiz";
+import { loadQuiz, loadOfflineQuiz, type QuizQuestion } from "@/lib/quiz";
 import { boostActive } from "@/lib/booster";
+import { changeGuestItem, useItems } from "@/lib/items";
 import { calcRp, domainMastery, userLevel } from "@/lib/rank";
 import { sfx } from "@/lib/sfx";
 import { calcStreak } from "@/lib/stats";
 import type { WrongAnswer } from "@/lib/types";
-import { radius, raised, shadow, useColors } from "@/theme";
+import { radius, raised, screenBg, shadow, useColors } from "@/theme";
 import { Icon } from "@/components/Icon";
 
 export const isCorrect = (q: QuizQuestion, a: number | boolean | undefined) => a !== undefined && a === q.answer;
@@ -29,51 +30,95 @@ export default function Quiz() {
 }
 
 function QuizInner() {
-  const { mode, active, setActive, records, addRecord, xp, keptDays } = useApp();
+  const { mode, active, setActive, records, addRecord, xp, keptDays, spendHint, walletBusy, walletNotice } = useApp();
+  const hints = useItems()?.hint ?? 0;
+  const [hintFailed, setHintFailed] = useState(false);
   const c = useColors();
   const a = active!;
   const topic = topicById(a.topicId);
   const quiz = a.quiz;
-  const attemptId=useRef(a.serverAttemptId??Crypto.randomUUID());
+  const attemptId=useRef(a.serverAttemptId??a.localRecordId??Crypto.randomUUID());
   const [failed, setFailed] = useState(false);
+  const [canGoOffline,setCanGoOffline]=useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [loadVersion, setLoadVersion] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const pendingLoad = useRef<Promise<unknown> | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef=useRef(false);
   const [saveError,setSaveError]=useState("");
 
   // 문제 불러오기 (처음 한 번)
   useEffect(() => {
     if (quiz || !topic) return;
     let alive = true;
+    const current = () => alive && !leavingRef.current;
+    const update = (change: (session: NonNullable<typeof active>) => NonNullable<typeof active>) => {
+      if (current()) setActive(x => x?.startedAt === a.startedAt && x.topicId === a.topicId ? change(x) : x);
+    };
     const load=async()=>{
+      if(a.offlineStudy)return loadOfflineQuiz(topic);
       if(mode==='user'&&a.quizOnly){
+        // 이전 앱에서 완료 ID를 물려받은 재풀이도 새 ID로 복구한다.
+        if(a.serverAttemptId && a.serverTracking){
+          const prior=await mysqlAuth.getActivity(attemptId.current);
+          if(!current())return null;
+          if(prior.status!=='issued')attemptId.current=Crypto.randomUUID();
+        }
         const id=attemptId.current;
-        setActive(x=>x?{...x,serverAttemptId:id}:x);
+        update(x=>({...x,serverAttemptId:id,serverTracking:false,serverPendingEvent:undefined}));
         await mysqlAuth.issueActivity({requestId:id,purpose:'study',topicId:topic.id,studySec:0});
+        if(!current())return null;
         const value=await mysqlAuth.activityEvent(id,'quiz',id);
-        setActive(x=>x?{...x,serverTracking:true}:x);
-        return {source:value.items.some(i=>i.question.src==='offline')?'offline' as const:'bank' as const,questions:value.items.map(i=>i.question)};
+        if(!current())return null;
+        if(!value.items.length)throw new AuthApiError('questions_unavailable',409);
+        update(x=>({...x,serverTracking:true}));
+        return {source:value.items.some(i=>i.question.src==='ai')?'ai' as const:value.items.some(i=>i.question.src==='offline')?'offline' as const:'bank' as const,questions:value.items.map(i=>i.question)};
       }
       return loadQuiz(topic);
     };
-    load()
+    const task=load()
       .then((set) => {
-        if (!alive) return;
-        setActive((x) => (x ? { ...x, quiz: { source: set.source, questions: set.questions, answers: [] } } : x));
+        if (!current() || !set) return;
+        update(x=>({...x,localRecordId:x.localRecordId??attemptId.current,quiz:{source:set.source,questions:set.questions,answers:[]}}));
       })
-      .catch(() => alive && setFailed(true));
+      .catch(error => { if(current()){setLoadError(authErrorMessage(error));setCanGoOffline(isConnectionFailure(error));setFailed(true);} });
+    pendingLoad.current=task;
     return () => { alive = false; };
   // 학습별 최초 로딩은 UUID를 보존하며 실행한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quiz, topic, setActive]);
+  }, [quiz, topic, setActive, loadVersion]);
+
+  const quit = () => confirmQuit(() => {
+    if(leavingRef.current)return;
+    leavingRef.current=true;setLeaving(true);setLoadError("");
+    void (async()=>{
+      // 발급 요청이 끝난 뒤 취소해야 늦게 생성된 시도가 서버에 남지 않는다.
+      await pendingLoad.current;
+      if(mode==='user'&&!a.offlineStudy&&(a.quizOnly||a.serverAttemptId)){
+        try{await mysqlAuth.abandonActivity(attemptId.current);}
+        catch(error){if(!(error instanceof AuthApiError && error.status===404))throw error;}
+      }
+      setActive(x=>x?.startedAt===a.startedAt && x.topicId===a.topicId?null:x);
+      router.replace("/home");
+    })().catch(error=>{leavingRef.current=false;setLeaving(false);setLoadError(authErrorMessage(error));setFailed(true);});
+  });
 
   if (!topic) return null;
 
   if (!quiz) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
+      <SafeAreaView style={{ flex: 1, ...screenBg(c), alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
         {failed ? (
           <>
-            <T size={18} weight="semibold" center>문제를 불러오지 못했어요.</T>
-            <Btn title="다시 시도" variant="primary" onPress={() => { setFailed(false); setActive((x) => (x ? { ...x, quiz: null } : x)); }} />
+            <T size={18} weight="semibold" center>{loadError || "문제를 불러오지 못했어요."}</T>
+            {canGoOffline&&<Btn title="내장 문제로 오프라인 풀이" disabled={leaving} onPress={()=>{
+              attemptId.current=Crypto.randomUUID();
+              setActive(x=>x?{...x,offlineStudy:true,localRecordId:attemptId.current,serverAttemptId:undefined,serverTracking:false,serverPendingEvent:undefined}:x);
+              setFailed(false);setLoadError("");setLoadVersion(x=>x+1);
+            }}/>}
+            <Btn title="다시 시도" variant="primary" disabled={leaving} onPress={() => { setFailed(false); setLoadError(""); setLoadVersion(x=>x+1); }} />
           </>
         ) : (
           <>
@@ -82,6 +127,7 @@ function QuizInner() {
             <T size={14} color="muted" center>문제와 답안을 확인하고 있어요.</T>
           </>
         )}
+        <Btn title={leaving ? "진행 상태 정리 중…" : "그만두고 홈으로"} disabled={leaving} onPress={quit} />
       </SafeAreaView>
     );
   }
@@ -90,8 +136,8 @@ function QuizInner() {
   const q = quiz.questions[idx];
 
   const finish = async (answers: (number | boolean)[]) => {
-    if (saving) return;
-    setSaving(true);setSaveError("");
+    if (savingRef.current) return;
+    savingRef.current=true;setSaving(true);setSaveError("");
     setActive(x=>x?.quiz?{...x,quiz:{...x.quiz,answers}}:x);
     const total = quiz.questions.length;
     const score = quiz.questions.filter((qq, i) => isCorrect(qq, answers[i])).length;
@@ -109,13 +155,16 @@ function QuizInner() {
     }
     const rpBefore = xp;
     const topicBefore = domainMastery(topic.domain, records);
+    // 서버 발급 문제는 원래 ID, 내장 문제는 학습에 고정한 별도 ID를 사용한다.
+    const recordId=a.serverTracking?a.serverAttemptId:(a.localRecordId??attemptId.current);
+    setActive(x=>x?{...x,localRecordId:recordId}:x);
+    try {
     const rec = await addRecord({
-      attemptId:a.serverTracking?a.serverAttemptId:undefined,
+      attemptId:recordId,
       topicId: topic.id, topicKo: topic.ko, domain: topic.domain, category: topic.category, level: topic.level,
       items: quiz.questions.map((question,i)=>({question,answer:answers[i]??null})),
       memo: a.memo, score, total, rp: rp.total, wrong, studySec: a.quizOnly ? 0 : a.studyUsed, quizSource: quiz.source,
     });
-    if(mode==='user'&&a.serverTracking&&!rec.synced){setSaving(false);setSaveError((rec.syncError?authErrorMessage(new AuthApiError(rec.syncError,409)):'서버 저장을 확인하지 못했어요.')+' 답안은 기기에 유지돼요.');return;}
     const topicAfter = domainMastery(topic.domain, [...records, rec]);
     setActive((x) => x ? {
       ...x, stage: "result", quiz: { ...quiz, answers },
@@ -126,17 +175,32 @@ function QuizInner() {
       },
     } : x);
     router.replace("/result");
+    } catch(error) {
+      setSaveError(authErrorMessage(error)+' 완료 기록을 저장하지 못했어요. 화면을 닫지 말고 다시 시도해 주세요.');
+    } finally {savingRef.current=false;setSaving(false);}
+  };
+
+  /** 힌트권 1개로 이 문제의 틀린 보기 2개를 지움 (앱을 껐다 켜도 남게 진행 상태에 저장) */
+  const askHint = async () => {
+    if (q.type !== "mc" || quiz.hidden?.[idx]) return;
+    setHintFailed(false);
+    if (mode === "user") { if (!await spendHint()) { setHintFailed(true); return; } }
+    else changeGuestItem("hint", -1);
+    const wrong = q.choices.map((_, i) => i).filter((i) => i !== q.answer);
+    wrong.splice(Math.floor(Math.random() * wrong.length), 1);
+    setActive((x) => (x?.quiz ? { ...x, quiz: { ...x.quiz, hidden: { ...x.quiz.hidden, [idx]: wrong } } } : x));
   };
 
   return <QuestionView
     key={idx}
+    hint={{ count: hints, hidden: quiz.hidden?.[idx], busy: walletBusy, notice: hintFailed ? walletNotice : "", onUse: () => { void askHint(); } }}
     q={q}
     index={idx}
     count={quiz.questions.length}
     topicName={topic.ko}
     badges={<Row gap={6}><Badge label={topic.categoryName} /><Badge label={levelText(topic.lv)} tone={levelTone(topic.level)} />{!!saveError&&<T color="accent">{saveError}</T>}</Row>}
     saving={saving}
-    onQuit={() => confirmQuit(() => { setActive(null); router.replace("/home"); })}
+    onQuit={quit}
     onNext={(answer) => {
       const answers = quiz.answers.length>=quiz.questions.length?quiz.answers:[...quiz.answers, answer];
       if (answers.length >= quiz.questions.length) finish(answers);
@@ -145,10 +209,12 @@ function QuizInner() {
   />;
 }
 
-export function QuestionView({ q, index, count, topicName, badges, saving, onQuit, onNext }: {
+export function QuestionView({ q, index, count, topicName, badges, saving, onQuit, onNext, hint }: {
   q: QuizQuestion; index: number; count: number; topicName: string;
   badges: ReactNode; saving: boolean;
   onQuit: () => void; onNext: (answer: number | boolean) => void;
+  /** 힌트권 (공부 퀴즈에서만): 남은 개수 · 이 문제에서 지운 보기 */
+  hint?: { count: number; hidden?: number[]; busy: boolean; notice: string; onUse: () => void };
 }) {
   const c = useColors();
   const [picked, setPicked] = useState<number | boolean | null>(null);
@@ -172,7 +238,7 @@ export function QuestionView({ q, index, count, topicName, badges, saving, onQui
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["top", "bottom"]}>
+    <SafeAreaView style={{ flex: 1, ...screenBg(c) }} edges={["top", "bottom"]}>
       {/* 상단: 닫기 + 진행 막대 */}
       <Row gap={12} style={{ paddingHorizontal: 20, paddingTop: 8, flexWrap: "nowrap" }}>
         <Pressable onPress={onQuit} hitSlop={10} accessibilityRole="button" accessibilityLabel="그만두기">
@@ -195,20 +261,26 @@ export function QuestionView({ q, index, count, topicName, badges, saving, onQui
         </View>
         <T size={21} weight="bold" style={{ lineHeight: 31 }}>{q.q}</T>
 
+        {hint && q.type === "mc" && (hint.hidden || hint.count > 0) ? (
+          <Btn title={`힌트 ${hint.count}`} size="sm" icon={<Icon name="bulb" size={20} />} loading={hint.busy} disabled={answered || !!hint.hidden} onPress={hint.onUse} style={{ alignSelf: "flex-end" }} />
+        ) : null}
+        {hint?.notice ? <T size={13} color="accent">{hint.notice}</T> : null}
+
         {q.type === "mc" ? (
           <View style={{ gap: 10 }}>
             {q.choices.map((ch, i) => (
               <Pressable
                 key={i}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: picked === i, disabled: answered }}
+                disabled={!!hint?.hidden?.includes(i)}
+                accessibilityState={{ selected: picked === i, disabled: answered || !!hint?.hidden?.includes(i) }}
                 onPress={() => { tap(); choose(i); }}
                 style={({ pressed }) => {
                   const { edge, ...o } = optionStyle(picked === i, i === q.answer);
                   const down = pressed && !answered;
                   return {
                     flexDirection: "row", gap: 12, alignItems: "center", padding: 16, borderRadius: radius.lg,
-                    borderWidth: 2, ...o, ...raised(edge, down, 5), ...(!down ? shadow(c, 1) : null),
+                    borderWidth: 2, ...o, ...raised(edge, down, 5), ...(!down ? shadow(c, 1) : null), ...(hint?.hidden?.includes(i) ? { opacity: 0.3 } : null),
                   };
                 }}
               >

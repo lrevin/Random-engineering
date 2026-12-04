@@ -11,7 +11,7 @@ export type IconName =
   | "flame" | "gear" | "shield" | "ticket" | "swords" | "trophy" | "star" | "crown" | "dice" | "book" | "globe"
   | "tree" | "doc" | "door" | "trash" | "offline" | "hourglass" | "bell" | "bolt" | "medal" | "target" | "robot"
   | "books" | "party" | "mail" | "check" | "close" | "slot" | "handshake" | "dizzy" | "nope" | "lock" | "user-plus"
-  | "share" | "clock" | "chart" | "warning" | "calendar" | "chest" | "chest-open" | "play" | "kakao" | "eye" | "eye-off";
+  | "share" | "clock" | "chart" | "warning" | "calendar" | "chest" | "chest-open" | "play" | "kakao" | "eye" | "eye-off" | "pencil" | "bulb" | "umbrella" | "remix";
 
 const NAVY = "#1d2742";
 const NAVY_D = "#0e1424";
@@ -123,6 +123,37 @@ const ICONS: Record<IconName, () => ReactNode> = {
       <Path d="M3 19.5V22a2 2 0 0 0 2 2h22a2 2 0 0 0 2-2v-2.5z" fill={RED_D} />
       {[10, 13.5, 17, 20.5].map((y) => <Rect key={y} x={21.2} y={y} width={1.6} height={2} rx={0.8} fill={PAPER} />)}
       <Polygon points={starPoints(12, 16, 4.6, 2)} fill={GOLD} />
+    </G>
+  ),
+  /** 힌트권: 켜진 전구 */
+  bulb: () => (
+    <G>
+      <Path d="M16 2.5a9.5 9.5 0 0 0-5.6 17.2c1 .8 1.6 1.8 1.6 3v.8h8v-.8c0-1.2.6-2.2 1.6-3A9.5 9.5 0 0 0 16 2.5z" fill={GOLD} />
+      <Path d="M16 2.5a9.5 9.5 0 0 1 5.6 17.2c-1 .8-1.6 1.8-1.6 3v.8h-4z" fill={GOLD_D} opacity={0.45} />
+      <Path d="M11 10.5a5.4 5.4 0 0 1 3.6-3.6" stroke={GOLD_L} strokeWidth={2.2} strokeLinecap="round" fill="none" />
+      <Path d="M13.2 23.5v-6.2l2.8-2.6 2.8 2.6v6.2" stroke={PAPER} strokeWidth={1.6} strokeLinejoin="round" fill="none" />
+      <Rect x={11.5} y={23.5} width={9} height={3} rx={1.5} fill={GREY_D} />
+      <Rect x={13} y={27} width={6} height={2.8} rx={1.4} fill={NAVY} />
+    </G>
+  ),
+  /** 배틀 보험: 우산 */
+  umbrella: () => (
+    <G>
+      <Path d="M16 15v10.5a3 3 0 0 0 6 0" stroke={BROWN} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+      <Rect x={14.9} y={2} width={2.2} height={4} rx={1.1} fill={BROWN} />
+      <Path d="M2.5 17a13.5 13 0 0 1 27 0q-2.2-2.4-4.5 0-2.2-2.4-4.5 0-2.2-2.4-4.5 0-2.2-2.4-4.5 0-2.2-2.4-4.5 0-2.2-2.4-4.5 0z" fill={BLUE} />
+      <Path d="M16 4a13.5 13 0 0 1 13.5 13q-2.2-2.4-4.5 0c-.4-5.500-3.500-10.500-9-13z" fill={BLUE_D} />
+      <Path d="M16 4c-4.500 3-6.500 8-4.500 13q2.300-2.400 4.500 0 2.300-2.400 4.500 0c2-5 0-10-4.500-13z" fill={PAPER} />
+    </G>
+  ),
+  /** 변형 문제권: 바뀌는 문제지 */
+  remix: () => (
+    <G>
+      <Rect x={9} y={3} width={18} height={21} rx={3} fill={BLUE} />
+      <Rect x={5} y={7} width={18} height={22} rx={3} fill={PAPER} stroke={NAVY} strokeWidth={2} />
+      <Path d="M9.800 16.500a4.400 4.400 0 0 1 7.800-1.600M18.200 19.500a4.400 4.400 0 0 1-7.800 1.600" stroke={RED} strokeWidth={2.200} strokeLinecap="round" fill="none" />
+      <Path d="M18.900 11.800v4h-4z" fill={RED} />
+      <Path d="M9.100 24.200v-4h4z" fill={RED} />
     </G>
   ),
   swords: () => (
@@ -379,6 +410,17 @@ const ICONS: Record<IconName, () => ReactNode> = {
       <Path d="M8 14H6.5A1.5 1.5 0 0 0 5 15.5v11A1.5 1.5 0 0 0 6.5 28h19a1.5 1.5 0 0 0 1.5-1.5v-11a1.5 1.5 0 0 0-1.5-1.5H24" stroke="currentColor" strokeWidth={3} strokeLinecap="round" fill="none" />
     </G>
   ),
+  pencil: () => (
+    <G transform="rotate(45 16 16)">
+      {/* 지우개 · 쇠테 · 노란 몸통 · 깎은 나무 · 심 */}
+      <Rect x={11.5} y={1.5} width={9} height={5} rx={2} fill={RED} stroke={NAVY} strokeWidth={2} />
+      <Rect x={11.5} y={6.5} width={9} height={3} fill={GREY} stroke={NAVY} strokeWidth={2} />
+      <Rect x={11.5} y={9.5} width={9} height={13} fill={GOLD} stroke={NAVY} strokeWidth={2} />
+      <Line x1={16} y1={10.5} x2={16} y2={21.5} stroke={GOLD_D} strokeWidth={2} />
+      <Polygon points="11.5,22.5 20.5,22.5 16,30" fill={CREAM} stroke={NAVY} strokeWidth={2} strokeLinejoin="round" />
+      <Polygon points="14.6,27.6 17.4,27.6 16,30" fill={NAVY} />
+    </G>
+  ),
   clock: () => (
     <G>
       <Circle cx={16} cy={16} r={13} fill={PAPER} stroke={NAVY} strokeWidth={2.4} />
@@ -527,6 +569,9 @@ const DOMAIN_ART: Record<string, { color: string; deep: string; art: () => React
 };
 
 /** 분야 아이콘 (색 타일). 모르는 분야면 회색 타일 */
+/** 분야 대표 색 (분야 지도 구역 색) */
+export const domainColor = (id: string) => ({ color: DOMAIN_ART[id]?.color ?? "#857f74", deep: DOMAIN_ART[id]?.deep ?? "#5e594f" });
+
 export function DomainIcon({ id, size = 28, style }: { id: string; size?: number; style?: StyleProp<ViewStyle> }) {
   const d = DOMAIN_ART[id];
   const color = d?.color ?? "#857f74";

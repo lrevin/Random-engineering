@@ -16,7 +16,7 @@ test('durable battle matching, clocks, shared records, tickets and XP on real My
  const config={auth,now:()=>new Date(clock),studySec:2,quizSec:3,startDelaySec:1,roundSec:2,maxGapMs:Infinity};
  const engine=createBattleService(config),members=createMemberService({auth,now:()=>new Date(clock)}),records=createRecordService({auth,now:()=>new Date(clock)});
  const server=createServer({store:databaseStore(db),auth,battleService:engine,battleSweep:false});server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
- t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));for(const u of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 8 DAY) WHERE id=?",[u.id]);await purgeExpiredAccounts({onlyUserIds:users.map(u=>u.id)});await db.end();});
+ t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));for(const u of users)await db.execute("UPDATE users SET status='deleting',deletion_requested_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 31 DAY) WHERE id=?",[u.id]);await purgeExpiredAccounts({onlyUserIds:users.map(u=>u.id)});await db.end();});
  async function account(interests=['ds']){const s=await auth.signup({email:'battle-'+randomUUID()+'@example.com',password:'Password!123'}),u={id:s.user.id,header:'Bearer '+s.accessToken};users.push(u);await db.execute('INSERT INTO profiles(user_id,nickname,interests) VALUES (?,?,?)',[u.id,'배틀회원',JSON.stringify(interests)]);await members.me(u.header);return u;}
  const a=await account(),b=await account(),c=await account(['ee-nonexistent']);
  const bank=await databaseStore(db).questions('ds-01');
@@ -71,6 +71,16 @@ test('durable battle matching, clocks, shared records, tickets and XP on real My
   assert.equal((await createBattleService(config).get(a.header,game.id)).startAt,before.startAt);
   const done=await engine.forfeit(a.header,game.id);assert.equal(done.reason,'forfeit');assert.equal(done.outcome.xp,100);assert.equal((await members.wallet(a.header)).state.freeTickets,1);
   await engine.forfeit(a.header,game.id);const [[n]]=await db.execute('SELECT COUNT(*) AS n FROM study_records WHERE battle_id=?',[game.id]);assert.equal(Number(n.n),2);
+ });
+ await t.test('battle insurance protects a finished loss once, never a forfeit',async()=>{
+  const insure=async u=>{const w=await members.wallet(u.header);await db.execute("INSERT INTO wallet_operations(user_id,request_id,request_hash,action,payload,result_json) VALUES (?,?,?,'test_insure',JSON_OBJECT(),?)",[u.id,randomUUID(),Buffer.alloc(32),JSON.stringify({balance:w.balance,state:{...w.state,freeTickets:2,battleShields:1}})]);};
+  const rp=async(u,id)=>{const [[r]]=await db.execute('SELECT rp FROM study_records WHERE battle_id=? AND user_id=?',[id,u.id]);return Number(r.rp);};
+  const shields=async u=>(await members.wallet(u.header)).state.battleShields;
+  await insure(a);await insure(b);let game=await battle();await engine.forfeit(b.header,game.id);assert((await rp(b,game.id))<0);assert.equal(await shields(b),1);
+  game=await battle();await advance(3000);const s=await snapshot(game.id);
+  for(let i=0;i<5;i++){const q=s.questions[i];await engine.answer(a.header,game.id,{position:i+1,answer:q.answer});await engine.answer(b.header,game.id,{position:i+1,answer:q.type==='mc'?(q.answer+1)%4:!q.answer});}
+  const done=await engine.get(b.header,game.id);assert.equal(done.status,'finished');assert.equal(done.outcome.shielded,true);
+  assert.equal(await rp(b,game.id),0);assert.equal(await rp(a,game.id),done.outcome.xp);assert(done.outcome.xp>0);assert.equal(await shields(b),0);assert.equal(await shields(a),1);
  });
  await t.test('no submissions finish as draw, no ticket refund or learning rank credit',async()=>{
   await refill(a);await refill(b);const game=await battle();await advance(6001);const done=await engine.get(a.header,game.id);assert.equal(done.status,'finished');assert.equal(done.reason,'no_submissions');assert.equal(done.outcome.xp,0);

@@ -9,7 +9,9 @@ export interface WalletState {
  balance: number; revision: string; claims: string[];
  /** 오늘 서버가 확인해 지급한 광고 보상 횟수 (AdMob SSV) */
  adsToday?: number;
- state: {freezes: number; boughtTickets: number; freeTickets: number; month: string; premium: boolean; keptDays: string[]};
+ state: {freezes: number; boughtTickets: number; freeTickets: number; month: string; premium: boolean; keptDays: string[]; premiumTickets?: number; premiumUntil?: string | null;
+  /** 하나씩 쓰는 아이템 개수 (예전 서버에는 없음) */
+  reviewTickets?: number; hints?: number; battleShields?: number};
 }
 export interface AuthSession {
   accessToken: string; refreshToken: string; expiresAt: number;
@@ -28,6 +30,8 @@ export class AuthApiError extends Error {
 /** Pure client; platform token storage is injected. */
 export function createAuthClient(url: string, storage: SessionStorage, fetcher: typeof fetch = fetch) {
   let session: AuthSession | null = null, epoch = 0;
+  /** 마지막 로그인이 탈퇴 신청을 철회했는지 (한 번 읽으면 지워짐) */
+  let restoredFlag = false;
   let refreshTask: Promise<AuthSession> | null = null;
   let writes = Promise.resolve();
   const listeners = new Set<(value: AuthSession | null) => void>();
@@ -39,8 +43,8 @@ export function createAuthClient(url: string, storage: SessionStorage, fetcher: 
     await write;
     if (expected === epoch) for (const listener of listeners) listener(value);
   }
-  async function request(path: string, body?: unknown, token?: string, method?: "GET" | "POST" | "PUT" | "DELETE") {
-    const ctrl = new AbortController(), timeout = setTimeout(() => ctrl.abort(), 10000);
+  async function request(path: string, body?: unknown, token?: string, method?: "GET" | "POST" | "PUT" | "DELETE", timeoutMs = 10000) {
+    const ctrl = new AbortController(), timeout = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const response = await fetcher(`${url}${path}`, {
         method: method ?? (body === undefined ? "GET" : "POST"),
@@ -56,7 +60,8 @@ export function createAuthClient(url: string, storage: SessionStorage, fetcher: 
       throw new AuthApiError("network_error");
     } finally { clearTimeout(timeout); }
   }
-  function parse(data: { accessToken?: unknown; refreshToken?: unknown; expiresIn?: unknown; user?: AuthSession["user"] }): AuthSession {
+  function parse(data: { accessToken?: unknown; refreshToken?: unknown; expiresIn?: unknown; user?: AuthSession["user"]; restored?: unknown }): AuthSession {
+    if (data?.restored === true) restoredFlag = true;
     if (typeof data?.accessToken !== "string" || typeof data.refreshToken !== "string" || typeof data.expiresIn !== "number" ||
       data.expiresIn <= 0 || typeof data.user?.id !== "string") throw new AuthApiError("invalid_response");
     return { accessToken: data.accessToken, refreshToken: data.refreshToken, expiresAt: Date.now() + data.expiresIn * 1000, user: data.user };
@@ -93,22 +98,28 @@ export function createAuthClient(url: string, storage: SessionStorage, fetcher: 
       throw error;
     }
   }
-  async function authorized(path: string, body?: unknown, method?: "GET" | "POST" | "PUT" | "DELETE") {
+  async function authorized(path: string, body?: unknown, method?: "GET" | "POST" | "PUT" | "DELETE", timeoutMs?: number) {
     const version = epoch;
     const current = await ensure(false);
-    try { const result = await request(path, body, current.accessToken, method); if (version !== epoch) throw new AuthApiError("session_changed"); return result; }
+    try { const result = await request(path, body, current.accessToken, method, timeoutMs); if (version !== epoch) throw new AuthApiError("session_changed"); return result; }
     catch (error) {
       if (!(error instanceof AuthApiError) || error.status !== 401 || version !== epoch) throw error;
       const next = await refresh();
-      const result = await request(path, body, next.accessToken, method); if (version !== epoch) throw new AuthApiError("session_changed"); return result;
+      const result = await request(path, body, next.accessToken, method, timeoutMs); if (version !== epoch) throw new AuthApiError("session_changed"); return result;
     }
   }
   return {
     getUserId() { return session?.user.id ?? null; },
-    async getSpeedStats(): Promise<{best:number;plays:number;day:string;xpToday:number;totalXp:number}> {return authorized("/me/speed/stats");},
+    /** 방금 로그인으로 탈퇴 신청이 철회됐는지 (한 번만 true) */
+    takeRestored() { const v = restoredFlag; restoredFlag = false; return v; },
+    /** 비밀번호 찾기: 가입한 이메일이면 6자리 코드를 메일로 (가입 여부는 알려 주지 않음) */
+    async forgotPassword(email: string) { await request("/auth/password/forgot", { email }); },
+    async resetPassword(email: string, code: string, password: string) { await request("/auth/password/reset", { email, code, password }); },
+    /** 퀴즈 AI 새 문제 (API 서버가 퀴즈 AI 서버를 대신 부름, 새로 만들고 검수까지 기다리므로 오래 걸림) */
+    async getSpeedStats(): Promise<{best:number;plays:number;day:string;xpToday:number;totalXp:number;bonusXp?:number}> {return authorized("/me/speed/stats");},
     async apiRequest(path: string, body?: unknown, method?: "GET" | "POST" | "PUT" | "DELETE") { return authorized(path, body, method); },
     async rewardStatus():Promise<RewardStatus>{return authorized('/me/rewards');},
-    async issueActivity(body:{requestId:string;purpose:'study'|'recall'|'review'|'exam';topicId?:string;certId?:string;studySec?:number}):Promise<ServerActivity>{return authorized('/me/activities',body,'POST');},
+    async issueActivity(body:{requestId:string;purpose:'study'|'recall'|'review'|'exam';topicId?:string;certId?:string;studySec?:number;reviewSource?:'exam'}):Promise<ServerActivity>{return authorized('/me/activities',body,'POST');},
     async getActivity(id:string):Promise<ServerActivity>{return authorized('/me/activities/'+id);},
     async activityEvent(id:string,event:'pause'|'resume'|'quiz'|'extend',requestId:string):Promise<ServerActivity>{return authorized('/me/activities/'+id+'/events',{event,requestId},'POST');},
     async activityAnswer(id:string,position:number,answer:number|boolean):Promise<ServerActivity>{return authorized('/me/activities/'+id+'/answers',{position,answer},'POST');},

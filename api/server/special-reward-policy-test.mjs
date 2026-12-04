@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gradeIssued,gradeIssuedExam,bestStudyStreak,recallDue,selectDailyTopic,studyElapsed,MILESTONES} from '../mysql/special-reward-policy.mjs';
+import {gradeIssued,gradeIssuedExam,bestStudyStreak,recallDue,recallRewards,selectDailyTopic,studyElapsed,MILESTONES} from '../mysql/special-reward-policy.mjs';
 const mc={type:'mc',choices:['a','b','c','d'],answer:2};
 const ox={type:'ox',answer:false};
 test('서버 원본으로 채점하며 정상 오답은 거절하지 않는다',()=>{
@@ -32,6 +32,10 @@ test('복습은 48시간이 아닌 한국 달력 날짜로 이틀을 확인한�
 test('복습은 가장 오래된 다섯 주제를 안정된 순서로 고른다',()=>{
  const rows=Array.from({length:7},(_,i)=>({topicId:String(i),last:`2026-11-0${i+1}T00:00:00Z`}));
  assert.deepEqual(recallDue(rows.reverse(),new Date('2026-11-15T00:00:00Z')).map(x=>x.topicId),['0','1','2','3','4']);
+});
+test('복습 보상은 첫째·셋째·넷째 주제에만 있다',()=>{
+ assert.deepEqual([0,1,2,3,4,9].map(n=>recallRewards('2026-12-04',n).reduce((s,r)=>s+r.gears,0)),[0,5,5,8,11,11]);
+ assert.deepEqual(recallRewards('2026-12-04',4).map(r=>r.key),['recall:2026-12-04','recall:2026-12-04:3','recall:2026-12-04:4']);
 });
 test('오늘의 주제는 기존 회원·날짜 해시로 선정하고 후보 없으면 배정하지 않는다',()=>{
  assert.equal(selectDailyTopic('u','2026-11-15',[]),null);

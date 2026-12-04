@@ -4,13 +4,16 @@ import * as Crypto from "expo-crypto";
 import {topicById} from "@/data";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState as RNAppState } from "react-native";
-import { BATTLE_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_FREEZES, monthKey, planStreakRescue, PREMIUM_BONUS_GEARS, refillTickets, RESTORE_COST_PER_DAY, type StreakRescue, type Tickets } from "./economy";
+import { BATTLE_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKETS, MAX_FREEZES, freezeTodayBlock, monthKey, planStreakRescue, PREMIUM_BONUS_GEARS, refillTickets, RESTORE_COST_PER_DAY, type StreakRescue, type Tickets } from "./economy";
 import { AD_DAILY_LIMIT, AD_REWARD } from "./ads";
 import { clearAllLocalData, LOCAL_KEYS } from "./local-data";
 import { resetBoost, applyServerBoost } from "./booster";
+import { applyServerItems, resetItems } from "./items";
 import { resetSkins, applyServerCosmetics } from "./skins";
+import { applyServerMachines, resetMachines } from "./machines";
 import { dateKey } from "./stats";
 import { cancelAllNotifications, rescheduleReminders } from "./notify";
+import { unregisterPush } from "./social";
 import { mysqlAuth } from "./auth";
 import { kakaoSignIn } from "./kakao-login";
 import { syncProgress } from "./progress-sync";
@@ -78,6 +81,8 @@ interface AppStateValue {
   memberAssets: MemberAssets | null;
   walletBusy:boolean;
   purchaseItem(product:string):Promise<boolean>;
+  /** 회원 힌트권 1개 쓰기 */
+  spendHint():Promise<boolean>;
   equipCosmetic(type:'skin'|'title',itemId:string|null):Promise<boolean>;
   startMemberExam(startId:string,certId:string):Promise<boolean>;
   /** 경험치 합계 = 공부 기록에서 얻은 경험치 + 배틀로 얻고 잃은 경험치 */
@@ -86,11 +91,15 @@ interface AppStateValue {
   freezes: number;
   keptDays: string[];
   buyFreeze(): Promise<boolean>;
-  /** 앱을 열었을 때 끊긴 연속 기록 안내 (보호권 자동 사용 결과 + 톱니바퀴 복구 제안) */
+  /** 오늘 공부를 못 할 것 같을 때 보호권 1개로 오늘을 미리 지킴 */
+  freezeToday(): Promise<boolean>;
+  /** 빠진 날(최대 이틀)을 보호권으로 지킴 */
+  protectStreak(): Promise<boolean>;
+  /** 앱을 열었을 때 끊기기 직전인 연속 기록 안내 (보호권을 쓸지 묻고, 모자라면 톱니바퀴 복구 제안) */
   rescue: StreakRescue | null;
   restoreStreak(): Promise<boolean>;
   dismissRescue(): void;
-  /** 개발용: 연속 기록 복구 창 미리 보기 (어제·그제를 빠진 날로) */
+  /** 개발용: 연속 기록 복구 창 미리 보기 (어제·그제를 빠진 날로, 가진 보호권만큼 보호권으로) */
   devPreviewRescue(): void;
   /** 개발용: 어제까지 7일 연속으로 공부한 기록을 넣음 (복습 · 연속 기록 보상 · 업적 점검용) */
   devSeedRecords(topicIds: string[]): void;
@@ -99,6 +108,11 @@ interface AppStateValue {
   setPremium(v: boolean): void;
   /** 프리미엄 결제: 프리미엄을 켜고 그 순간 톱니바퀴를 넣어 줌. 돌려주는 값은 받은 톱니바퀴 수 (이번 달에 이미 받았으면 0) */
   purchasePremium(): Promise<number>;
+  /** 시연용 뽑공 프리미엄 티켓 (회원 서버 지갑) · 티켓으로 켠 프리미엄이 끝나는 시각 */
+  premiumTickets: number;
+  premiumUntil: string | null;
+  /** 티켓 1장 사용: 30일 프리미엄 (서버가 확인 후 바로 켬) */
+  redeemPremiumTicket(): Promise<boolean>;
   /** 무료 버전 배틀권 (유료 버전이면 무제한) */
   battleTickets: number;
   /** 이번 달 무료 배틀권 / 톱니바퀴로 산 배틀권 */
@@ -124,7 +138,7 @@ interface AppStateValue {
   startGuest(): Promise<void>;
   signUp(email: string, password: string): Promise<{ needsConfirm: boolean }>;
   signIn(email: string, password: string): Promise<void>;
-  signInKakao(): Promise<boolean>;
+  signInKakao(restore?: boolean): Promise<boolean>;
   signOut(): Promise<void>;
   cancelDeletion(email: string, password: string): Promise<void>;
   refreshRecords(): Promise<void>;
@@ -180,7 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>("none");
   const [apiSession, setApiSession] = useState<AuthSession | null>(null);
   const ownerRef = useRef<string | null>(null);
-  const syncQueue = useRef<Promise<void>>(Promise.resolve());
+  const syncQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [onboarded, setOnboarded] = useState(false);
   const [records, setRecords] = useState<StudyRecord[]>([]);
@@ -189,6 +203,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [freezes, setFreezes] = useState(0);
   const [keptDays, setKeptDays] = useState<string[]>([]);
   const [premium, setPremiumState] = useState(false);
+  const [premiumTickets, setPremiumTickets] = useState(0);
+  const [premiumUntil, setPremiumUntil] = useState<string | null>(null);
   const [tickets, setTickets] = useState<Tickets>(() => refillTickets(null));
   const ticketsRef = useRef<Tickets>(refillTickets(null));
   const [battleXp, setBattleXp] = useState(0);
@@ -219,12 +235,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const revision=value.revision??"0";
     if(BigInt(revision)<BigInt(walletRevision.current))return;
     walletRevision.current=revision;
-    if(value.assets){setMemberAssets(value.assets);applyServerCosmetics(value.assets);applyServerBoost(value.assets.boostUntil);}
+    if(value.assets){setMemberAssets(value.assets);applyServerCosmetics(value.assets);applyServerMachines(value.assets.ownedSkins);applyServerBoost(value.assets.boostUntil);}
+    applyServerItems(value.state);
     gearsRef.current=value.balance; setGears(value.balance); writeJSON(K.gears,value.balance);
     freezesRef.current=value.state.freezes; setFreezes(value.state.freezes); writeJSON(K.freezes,value.state.freezes);
     const t={n:value.state.freeTickets,bought:value.state.boughtTickets,month:value.state.month};
     ticketsRef.current=t;setTickets(t);writeJSON(K.tickets,t);
     setPremiumState(value.state.premium);writeJSON(K.premium,value.state.premium);
+    setPremiumTickets(value.state.premiumTickets??0);setPremiumUntil(value.state.premiumUntil??null);
     keptRef.current=value.state.keptDays;setKeptDays(value.state.keptDays);writeJSON(K.kept,value.state.keptDays);
     questRef.current=value.claims;setQuestClaims(value.claims);writeJSON(K.questClaims,value.claims);
     if(typeof value.adsToday==="number"){adRef.current={day:dateKey(new Date()),n:value.adsToday};setAdViews(adRef.current);writeJSON(K.adViews,adRef.current);}
@@ -250,7 +268,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {const value=await mysqlAuth.walletOperation(request.id,action,payload);if(ownerRef.current!==owner)return false;applyWallet(value);await AsyncStorage.removeItem(key);setWalletNotice("");return true;}
       catch(e){if(e instanceof AuthApiError&&e.status>=400&&e.status<500)await AsyncStorage.removeItem(key);throw e;}
     }).catch((e:unknown)=>{
-      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 모의고사를 무제한 이용할 수 있어요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
+      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 무제한으로 이용할 수 있어요.',no_hint:'힌트권이 없어요.',premium_required:'뽑공 프리미엄 전용이에요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.',no_premium_ticket:'사용할 프리미엄 티켓이 없어요.',no_freeze:'보호권이 없어요.',already_studied:'오늘은 이미 공부했어요.',already_kept:'오늘은 이미 보호권으로 지켰어요.',streak_gap:'빠진 날부터 먼저 지켜야 해요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
     });walletQueue.current=run;return run;
   }, [applyWallet]);
   const assetOperation=useCallback(async(action:string,payload:Record<string,unknown>)=>{
@@ -259,6 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try{return await remoteWallet(action,payload);}finally{purchaseBusy.current=false;setWalletBusy(false);}
   },[remoteWallet]);
   const purchaseItem=useCallback((product:string)=>assetOperation('spend',{product}),[assetOperation]);
+  const spendHint=useCallback(()=>assetOperation('use_hint',{}),[assetOperation]);
   const equipCosmetic=useCallback((type:'skin'|'title',itemId:string|null)=>assetOperation('equip_cosmetic',{type,itemId}),[assetOperation]);
   const startMemberExam=useCallback((startId:string,certId:string)=>assetOperation('exam_start',{startId,certId}),[assetOperation]);
   useLayoutEffect(() => {
@@ -284,14 +303,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** 서버에 아직 안 올라간 기록을 올립니다. */
   const syncPending = useCallback(async (userId: string) => {
     return enqueueRecordOperation(syncQueue, async () => {
-      if (ownerRef.current !== userId) return;
+      if (ownerRef.current !== userId || mysqlAuth.getUserId() !== userId) return;
       await syncMySqlRecords(mysqlAuth, () => recordsRef.current, saveRecordsLocal,
-        () => ownerRef.current === userId,
+        () => ownerRef.current === userId && mysqlAuth.getUserId() === userId,
         r => AsyncStorage.setItem("pg.mysql.memo-draft." + userId + "." + r.id, JSON.stringify(r)));
     });
   }, [saveRecordsLocal]);
 
   const clearLocal = useCallback(async () => {
+    await syncQueue.current.catch(()=>{});
     ownerRef.current = null;
     walletRevision.current="0";setMemberAssets(null);
     setApiSession(null);
@@ -299,7 +319,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.multiRemove(Object.values(K)).catch(() => {});
     await clearAllLocalData();
     resetSkins();
+    resetMachines();
     resetBoost();
+    resetItems();
     await cancelAllNotifications().catch(() => {});
     setPrefs(DEFAULT_PREFS);
     setOnboarded(false);
@@ -350,6 +372,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const archiveApiAccount = useCallback(async () => {
+    // 계정 전환은 진행 중인 기기 저장을 마친 뒤 보관한다.
+    await syncQueue.current.catch(()=>{});
     const owner = await readJSON<string | null>(K.account, null);
     if (!owner) return;
     await AsyncStorage.setItem(`pg.mysql.local.${owner}`, JSON.stringify({
@@ -362,7 +386,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshSpeedXp=useCallback(async()=>{
     const id=ownerRef.current;if(!id)return;
     const stats=await mysqlAuth.getSpeedStats();if(ownerRef.current!==id)return;
-    setSpeedXp(stats.totalXp);await writeJSON("pg.mysql.speed.xp."+id,stats.totalXp);
+    // 스피드 퀴즈 XP + 오답 보스전 XP (서버가 같이 보내 줌)
+    const extra=stats.totalXp+(stats.bonusXp??0);setSpeedXp(extra);await writeJSON("pg.mysql.speed.xp."+id,extra);
   },[]);
 
   const refreshApiProfile = useCallback(async () => {
@@ -385,7 +410,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const owner = await readJSON<string | null>(K.account, null);
     const previousMode = await readJSON<Mode>(K.mode, "none");
     if (owner !== s.user.id) {
-      setMemberAssets(null);applyServerCosmetics({ownedSkins:["classic"],ownedTitles:[],activeSkin:"classic",activeTitle:null});applyServerBoost(null);
+      setMemberAssets(null);applyServerCosmetics({ownedSkins:["classic"],ownedTitles:[],activeSkin:"classic",activeTitle:null});applyServerMachines([]);applyServerBoost(null);
       await archiveApiAccount();
       const saved = await readJSON<{ extras?: [string,string|null][]; prefs: Prefs; records: StudyRecord[]; active: ActiveSession | null; gears: number; onboarded: boolean } | null>(`pg.mysql.local.${s.user.id}`, null);
       if (owner || previousMode === "user" || saved) await clearLocal();
@@ -550,8 +575,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [loadApiAccount]);
 
   /** 카카오 로그인 (처음이면 계정이 새로 생기고 처음 설정 화면으로). 취소하면 false */
-  const signInKakao = useCallback(async () => {
-    const s = await kakaoSignIn();
+  const signInKakao = useCallback(async (restore = false) => {
+    const s = await kakaoSignIn(restore);
     if (!s) return false;
     await loadApiAccount(s);
     return true;
@@ -562,6 +587,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const id = ownerRef.current;
     if (id) await syncProgress(id, () => ownerRef.current === id).catch(() => {});
     await archiveApiAccount();
+    // 이 기기로 이 계정의 배틀 신청 알림이 더 오지 않게
+    await unregisterPush();
     try { await mysqlAuth.signOut(); } catch { /* Clear local login even when offline. */ }
     await clearLocal();
   }, [archiveApiAccount, clearLocal]);
@@ -617,28 +644,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     writeJSON(K.kept, next);
   }, []);
 
-  /** 앱을 열 때: 빠진 날에 보호권을 자동으로 쓰고, 모자라면 톱니바퀴 복구를 제안 (복구 제안은 하루 한 번) */
+  /**
+   * 앱을 열 때 (듀오링고 방식): 어제까지 하루 이틀이 비었으면 보호권을 쓸지 물어봄 (자동으로 쓰지 않음, 하루 한 번).
+   * 사흘 이상 비었으면(tooLate) 묻지 않고 연속 기록은 처음부터 시작.
+   */
   const checkStreak = useCallback(async () => {
-    if(mode==="user"){
-      const ok=await remoteWallet('check_streak');
-      if(ok){const plan=planStreakRescue(recordsRef.current,keptRef.current,freezesRef.current),today=dateKey(new Date());if(plan&&!plan.tooLate&&(await readJSON<string>(K.rescueAsked,""))!==today){await writeJSON(K.rescueAsked,today);setRescue(plan);}}
-      return;
-    }
+    if (mode === "user") await refreshWallet().catch(() => {});
     const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
     if (!plan || plan.tooLate) return;
-    const today = new Date().toDateString();
-    if (!plan.auto.length && (await readJSON<string>(K.rescueAsked, "")) === today) return;
-    if (plan.auto.length) {
-      saveKept(plan.auto);
-      const left = freezesRef.current - plan.auto.length;
-      freezesRef.current = left;
-      setFreezes(left);
-      writeJSON(K.freezes, left);
-    }
-    writeJSON(K.rescueAsked, today);
+    const today = dateKey(new Date());
+    if ((await readJSON<string>(K.rescueAsked, "")) === today) return;
+    await writeJSON(K.rescueAsked, today);
     setRescue(plan);
-  }, [mode, remoteWallet, saveKept]);
+  }, [mode, refreshWallet]);
 
+  const redeemPremiumTicket = useCallback(async () => (mode === "user" ? remoteWallet("use_premium_ticket") : false), [mode, remoteWallet]);
   const buyFreeze = useCallback(async () => {
     if(mode==="user")return remoteWallet("buy_freeze");
     if (freezesRef.current >= MAX_FREEZES || !await spendGears(FREEZE_COST)) return false;
@@ -649,18 +669,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   }, [mode, remoteWallet, spendGears]);
 
-  const restoreStreak = useCallback(async () => {
-    if(mode==="user"){const ok=await remoteWallet("restore_streak");if(ok)setRescue(null);return ok;}
-    if (!rescue?.restore.length || !await spendGears(rescue.restore.length * RESTORE_COST_PER_DAY)) return false;
-    saveKept(rescue.restore);
+  const freezeToday = useCallback(async () => {
+    if (mode === "user") return remoteWallet("use_freeze_today");
+    if (freezeTodayBlock(recordsRef.current, keptRef.current, freezesRef.current)) return false;
+    saveKept([dateKey(new Date())]);
+    const left = freezesRef.current - 1;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
+    return true;
+  }, [mode, remoteWallet, saveKept]);
+
+  const protectStreak = useCallback(async () => {
+    if (mode === "user") { const ok = await remoteWallet("check_streak"); if (ok) setRescue(null); return ok; }
+    const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
+    if (!plan || plan.tooLate || !plan.auto.length || plan.restore.length) return false;
+    saveKept(plan.auto);
+    const left = freezesRef.current - plan.auto.length;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
     setRescue(null);
     return true;
-  }, [mode, remoteWallet, rescue, saveKept, spendGears]);
+  }, [mode, remoteWallet, saveKept]);
+
+  const restoreStreak = useCallback(async () => {
+    if(mode==="user"){const ok=await remoteWallet("restore_streak");if(ok)setRescue(null);return ok;}
+    // 가진 보호권을 먼저 쓰고, 모자란 날은 톱니바퀴로 복구 (서버 restore_streak과 같은 동작)
+    const plan = planStreakRescue(recordsRef.current, keptRef.current, freezesRef.current);
+    if (!plan?.restore.length || plan.tooLate || !await spendGears(plan.restore.length * RESTORE_COST_PER_DAY)) return false;
+    saveKept([...plan.auto, ...plan.restore]);
+    const left = freezesRef.current - plan.auto.length;
+    freezesRef.current = left;
+    setFreezes(left);
+    writeJSON(K.freezes, left);
+    setRescue(null);
+    return true;
+  }, [mode, remoteWallet, saveKept, spendGears]);
 
   const dismissRescue = useCallback(() => setRescue(null), []);
   const devPreviewRescue = useCallback(() => {
     const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() - n); return dateKey(x); };
-    setRescue({ streak: 5, auto: freezesRef.current > 0 ? [d(2)] : [], restore: freezesRef.current > 0 ? [d(1)] : [d(2), d(1)], tooLate: false });
+    const missed = [d(2), d(1)];
+    setRescue({ streak: 5, auto: missed.slice(0, freezesRef.current), restore: missed.slice(freezesRef.current), tooLate: false });
   }, []);
 
   const devSeedRecords = useCallback((topicIds: string[]) => {
@@ -813,11 +864,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [mode, remoteWallet]);
 
   const addRecord = useCallback(async (r: NewRecord) => {
-    const rec: StudyRecord = { ...r, ...(mode==='user'?{rp:0,xpParts:[],rewardStatus:'held' as const,rewardReason:'upload_pending',countsAsStudy:false}:{}), id: r.attemptId ?? Crypto.randomUUID(), studiedAt: new Date().toISOString(), synced: false };
-    saveRecordsLocal(sortRecords([...recordsRef.current.filter(x=>x.id!==rec.id), rec]));
+    const owner=ownerRef.current;
+    // 동기화와 같은 대기열에서 저장해 연속 클릭·이전 응답이 완료 스냅샷을 덮어쓰지 못하게 한다.
+    const rec=await enqueueRecordOperation(syncQueue, async () => {
+      if(ownerRef.current!==owner)throw new AuthApiError('session_changed',409);
+      const existing=r.attemptId?recordsRef.current.find(x=>x.id===r.attemptId):undefined;
+      const rec: StudyRecord = existing ?? { ...r, ...(mode==='user'?{rp:0,xpParts:[],rewardStatus:'held' as const,rewardReason:'upload_pending',countsAsStudy:false}:{}), id: r.attemptId ?? Crypto.randomUUID(), studiedAt: new Date().toISOString(), synced: false };
+      const next=sortRecords([...recordsRef.current.filter(x=>x.id!==rec.id), rec]);
+      // 저장 공간 오류를 숨기지 않는다. 완료 화면으로 떠나기 전에 답안의 영속 저장을 확인한다.
+      await AsyncStorage.setItem(K.records,JSON.stringify(next));
+      if(ownerRef.current!==owner)throw new AuthApiError('session_changed',409);
+      recordsRef.current=next;setRecords(next);
+      return rec;
+    });
     if (mode === "user" && apiSession) await syncPending(apiSession.user.id).catch(() => {});
+    if(ownerRef.current!==owner)throw new AuthApiError('session_changed',409);
     return recordsRef.current.find(x => x.id === rec.id) ?? rec;
-  }, [mode, apiSession, saveRecordsLocal, syncPending]);
+  }, [mode, apiSession, syncPending]);
 
   const setRecordVisibility = useCallback(async (id:string,hidden:boolean)=>{
     const target=recordsRef.current.find(r=>r.id===id);if(!target)return;
@@ -837,13 +900,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppStateValue>(() => ({
     ready, mode, email: apiSession?.user.email ?? null, serverEnabled: true,
-    catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
-    xp, freezes, keptDays, buyFreeze, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
-    premium, setPremium, purchasePremium, battleTickets: premium ? Infinity : (mode === "user" ? tickets : refillTickets(tickets)).n + ((mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0), freeTickets: (mode === "user" ? tickets : refillTickets(tickets)).n, boughtTickets: (mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViewsToday: adViews.day === dateKey(new Date()) ? adViews.n : 0, grantAdReward,
+    catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
+    xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
+    premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, battleTickets: premium ? Infinity : (mode === "user" ? tickets : refillTickets(tickets)).n + ((mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0), freeTickets: (mode === "user" ? tickets : refillTickets(tickets)).n, boughtTickets: (mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViewsToday: adViews.day === dateKey(new Date()) ? adViews.n : 0, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord,
-  }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
-    xp, freezes, keptDays, buyFreeze, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
-    premium, setPremium, purchasePremium, tickets, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViews, grantAdReward,
+  }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
+    xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
+    premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, tickets, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViews, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

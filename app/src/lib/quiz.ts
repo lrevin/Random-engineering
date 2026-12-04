@@ -24,11 +24,7 @@ export interface QuizSet {
 export const QUIZ_LENGTH = 7;
 export const AI_COUNT = 4;
 
-/** 퀴즈 AI 서버 (api/quiz-server). 개인 PC 등에서 계속 켜 두는 출제 AI. 실패하면 저장된 AI 문제·기본 문제·대체 연습 문제 사용 */
-const QUIZ_SERVER_URL = (process.env.EXPO_PUBLIC_QUIZ_SERVER_URL ?? "").replace(/\/+$/, "");
-const QUIZ_SERVER_TOKEN = process.env.EXPO_PUBLIC_QUIZ_SERVER_TOKEN ?? "";
-// 새로 만들기 + 검수 2번까지 기다리는 시간 (공부 시작을 누른 즉시 시작하므로 보통 공부하는 동안 끝남)
-const AI_TIMEOUT_MS = 150000;
+// 회원의 AI 생성·출제는 서버 activity 경로에서 관리한다. 이 파일은 게스트·로컬 보충용이다.
 
 // ───────── 검증 ─────────
 function isQuestion(x: unknown): x is QuizQuestion {
@@ -174,42 +170,6 @@ export const offlineQuiz = (topic: Topic): QuizSet => ({
 // 말투 규칙(2026-10)이 생기기 전에 저장한 문제는 쓰지 않도록 키에 버전을 붙임
 const aiCacheKey = (id: string) => `pg.quiz.ai2.${id}`;
 
-async function postJson(url: string, body: unknown): Promise<unknown> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(QUIZ_SERVER_TOKEN ? { "x-quiz-token": QUIZ_SERVER_TOKEN } : {}) },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) throw new Error(`quiz server ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * 퀴즈 AI에게 새 문제를 받아 옴. 미리 만든 문제(avoid)를 함께 보내서 비슷하지 않은 새 유형으로 만들게 함.
- * fresh면 그 자리에서 새로 만들고 2번 검수한 문제를 받음 (공부 시작을 누른 즉시). 서버는 검수를 통과한 문제만 줌.
- * 별도 퀴즈 AI 서버를 호출하며 실패하면 빈 배열을 반환해 캐시·기본 문제로 보충
- */
-async function fetchAiQuestions(topic: Topic, avoid: QuizQuestion[], fresh: boolean, count = AI_COUNT): Promise<QuizQuestion[]> {
-  const body = { topicId: topic.id, count, avoid: avoid.map((q) => q.q).slice(0, 40), fresh };
-  if (QUIZ_SERVER_URL) {
-    try {
-      const data = await postJson(`${QUIZ_SERVER_URL}/quiz`, body);
-      const qs = validQuestions((data as { questions?: unknown } | null)?.questions);
-      if (qs.length) return qs;
-    } catch {
-      // 서버가 꺼져 있으면 다음 방법으로
-    }
-  }
-  return [];
-}
-
 async function readAiCache(topicId: string): Promise<QuizQuestion[]> {
   try {
     const raw = await AsyncStorage.getItem(aiCacheKey(topicId));
@@ -218,13 +178,6 @@ async function readAiCache(topicId: string): Promise<QuizQuestion[]> {
     return [];
   }
 }
-/** 받은 AI 문제는 이 휴대폰에도 모아 둠 (오프라인일 때 다시 씀, 최대 30개) */
-async function saveAiCache(topicId: string, qs: QuizQuestion[]) {
-  const prev = await readAiCache(topicId);
-  const merged = distinct([...qs, ...prev]).slice(0, 30);
-  AsyncStorage.setItem(aiCacheKey(topicId), JSON.stringify(merged)).catch(() => {});
-}
-
 // ───────── MySQL 기본 문제 조회 및 기기 캐시 ─────────
 const bankCacheKey = (id: string) => `pg.mysql.bank.${id}`;
 const BANK_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -248,18 +201,15 @@ export async function bankQuestions(topicId: string): Promise<QuizQuestion[]> {
 }
 
 // ───────── 한 번 풀 퀴즈 만들기 ─────────
-async function buildQuiz(topic: Topic, fresh: boolean, seen: string[] = []): Promise<QuizSet> {
-  const all = distinct((await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
+async function buildQuiz(topic: Topic, seen: string[] = [], localOnly = false): Promise<QuizSet> {
+  const all = distinct((localOnly ? validQuestions(QUIZ_BANK[topic.id]) : await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
   // 다시 공부: 전에 풀었던 문제(seen)와 비슷한 건 빼고 새 문제 위주로 (남는 게 모자라면 전체에서)
   const seenQs: QuizQuestion[] = seen.map((q) => ({ type: "ox", q, answer: true, explain: "" }));
   const unseen = distinct(all, seenQs);
   const bank = unseen.length >= QUIZ_LENGTH - AI_COUNT ? unseen : all;
 
-  // AI 문제: 미리 만든 문제와 비슷하면 버림
-  let ai: QuizQuestion[] = distinct(await fetchAiQuestions(topic, [...bank, ...seenQs], fresh), [...bank, ...seenQs]).map((q) => ({ ...q, src: "ai" as const }));
-  if (ai.length) saveAiCache(topic.id, ai).catch(() => {});
-  else ai = distinct(shuffle(await readAiCache(topic.id)), bank).map((q) => ({ ...q, src: "ai" as const }));
-  ai = pickQuestions(ai, AI_COUNT);
+  // 기존 기기 AI 캐시만 재사용하며 서버에 새 생성을 요청하지 않는다.
+  const ai = pickQuestions(distinct(shuffle(localOnly ? [] : await readAiCache(topic.id)), [...bank, ...seenQs]).map((q) => ({ ...q, src: "ai" as const })), AI_COUNT);
 
   // 나머지는 미리 만든 문제로 채우고, 그래도 모자라면 오프라인 연습 문제로
   const picked = [...ai, ...pickQuestions(distinct(bank, ai), QUIZ_LENGTH - ai.length)];
@@ -270,50 +220,52 @@ async function buildQuiz(topic: Topic, fresh: boolean, seen: string[] = []): Pro
   return { topicId: topic.id, source, questions: shuffle(picked).slice(0, QUIZ_LENGTH).map(shuffleChoices) };
 }
 
+/** 회원 오프라인 출제는 내장 기본 문제 우선. 원본 없는 보충 문제는 서버에서 보상 제외한다.
+ * 네트워크와 과거 AI 캐시를 조회하지 않아 오프라인 전환 시 즉시 출제할 수 있다. */
+// 오프라인 정책: 완전한 문제·보기·정답·해설과 답안을 기존 기록 키에 저장한다.
+// 재접속 시 서버 원본 대조가 통과한 기본 문제만 기존 보상 정책(직접 업로드 하루 3회)에 따른다.
+// 보충 문제 혼합은 미검증 보관, 서버 시간 증거 없는 학습은 시간 퀘스트에서 제외한다.
+// 서버에서 이미 발급한 문제는 이 함수로 교체하지 않고 발급 ID와 기존 문제를 그대로 전송한다.
+export const loadOfflineQuiz = (topic: Topic): Promise<QuizSet> => buildQuiz(topic, [], true);
+
 // 공부 시작을 누른 즉시 만들기 시작한 퀴즈 (퀴즈 화면에 들어가면 한 번 꺼내 씀)
 const prepared = new Map<string, { at: number; p: Promise<QuizSet> }>();
 const PREPARED_TTL = 3 * 60 * 60 * 1000;
 
 /**
  * 이번에 풀 퀴즈를 가져옵니다. 공부 시작 때 만들기 시작한 게 있으면 그것을,
- * 없으면(퀴즈 다시 풀기 등) 서버에 쌓인 검수 통과 문제로 새 조합을 만듭니다.
+ * 없으면 내장 은행·기존 기기 캐시로 새 조합을 만듭니다.
  */
 export function loadQuiz(topic: Topic): Promise<QuizSet> {
   const ready = prepared.get(topic.id);
   prepared.delete(topic.id);
-  if (ready && Date.now() - ready.at < PREPARED_TTL) return ready.p.catch(() => buildQuiz(topic, false));
-  return buildQuiz(topic, false);
+  if (ready && Date.now() - ready.at < PREPARED_TTL) return ready.p.catch(() => buildQuiz(topic));
+  return buildQuiz(topic);
 }
 
-/**
- * 공부 시작을 누른 즉시 AI 문제 만들기를 시작 (만든 직후 서버가 2번 검수).
- * 주제를 뽑기만 하고 다시 뽑는 경우에는 AI를 부르지 않아 비용이 들지 않음.
- * 같은 주제로 이미 시작했으면 다시 만들지 않음 (공부 화면에서도 불러도 됨).
- */
+/** 게스트·로컬 보충용 퀴즈를 미리 조합한다. 실시간 AI 요청·토큰은 사용하지 않는다. */
 export const prefetchQuiz = (topic: Topic, seen: string[] = []) => {
   const ready = prepared.get(topic.id);
   if (ready && Date.now() - ready.at < PREPARED_TTL && !seen.length) return;
-  const p = buildQuiz(topic, true, seen);
+  const p = buildQuiz(topic, seen);
   p.catch(() => {});
   prepared.set(topic.id, { at: Date.now(), p });
 };
 
-// ───────── 배틀 문제: 전부 AI가 새로 만들고 2번 검수한 문제 ─────────
+// ───────── 게스트 배틀 보충 문제 ─────────
 /** 배틀 본 문제 수 · 연장전에 한 번에 만드는 문제 수 */
 export const BATTLE_QUIZ_LENGTH = 5;
 export const OVERTIME_BATCH = 2;
 
 /**
- * 배틀용 AI 문제 count개. 퀴즈 AI 서버에 fresh로 요청해 그 자리에서 만들고 2번 검수한 문제만 받음.
+ * 게스트 배틀 보충 count개. 실시간 LLM은 호출하지 않고 기존 기기 AI 캐시·내장 은행을 사용.
  * avoid(이미 낸 배틀 문제 · 문제 은행)와 비슷한 문제는 버림.
  * AI 서버가 꺼져 있으면 이 휴대폰에 모아 둔 AI 문제 → 문제 은행 → 연습 문제 순으로 채워 배틀이 멈추지 않게 함.
  */
 export async function battleQuestions(topic: Topic, count: number, avoid: QuizQuestion[] = []): Promise<QuizQuestion[]> {
   const bank = distinct((await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
   const against = [...avoid, ...bank];
-  let ai = distinct(await fetchAiQuestions(topic, against, true, count), against).map((q) => ({ ...q, src: "ai" as const }));
-  if (ai.length) saveAiCache(topic.id, ai).catch(() => {});
-  if (ai.length < count) ai = [...ai, ...distinct(shuffle(await readAiCache(topic.id)), [...against, ...ai]).map((q) => ({ ...q, src: "ai" as const }))];
+  const ai = distinct(shuffle(await readAiCache(topic.id)), against).map((q) => ({ ...q, src: "ai" as const }));
   let out = pickQuestions(ai, count);
   if (out.length < count) out = [...out, ...pickQuestions(distinct(bank, [...avoid, ...out]), count - out.length)];
   if (out.length < count) out = [...out, ...pickQuestions(distinct(offlineQuestions(topic), [...avoid, ...out]), count - out.length)];
@@ -338,8 +290,10 @@ export async function examQuestions(topics: Topic[], n: number, avoid: ExamAvoid
   const seen = shuffle(topics.filter((t) => avoidTopics.has(t.id)));
   const chosen = [...fresh, ...seen].slice(0, n);
   const pools = await Promise.all(chosen.map(async (topic) => {
-    const bank = distinct((await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
-    const all = shuffle(bank.length ? bank : offlineQuestions(topic));
+    // 게스트 모의고사도 은행·보충 문제를 모두 4지선다로 제한한다.
+    const isFourChoice = (q: QuizQuestion) => q.type === "mc" && q.choices.length === 4;
+    const bank = distinct((await bankQuestions(topic.id)).filter(isFourChoice).map((q) => ({ ...q, src: "bank" as const })));
+    const all = shuffle(bank.length >= n ? bank : distinct([...bank, ...offlineQuestions(topic).filter(isFourChoice)]));
     const notRecent = all.filter((q) => !avoidQ.some((t) => similarity(q.q, t) >= SIMILAR));
     const recent = all.filter((q) => !notRecent.includes(q));
     return { topic, qs: [...notRecent, ...recent] };
@@ -362,11 +316,12 @@ export async function examQuestions(topics: Topic[], n: number, avoid: ExamAvoid
  * 같은 걸 묻지만 정답이 달라서, 답을 외워서는 못 맞힙니다. 비슷한 문제가 없으면 원래 문제의 보기 순서를 섞어서 냅니다.
  * changed: 원래 문제와 다른 문제로 바뀌었는지
  */
-export async function variantQuestion(topic: Topic, wrong: { q: string; answer: string }): Promise<{ q: QuizQuestion; changed: boolean }> {
+export async function variantQuestion(topic: Topic, wrong: { q: string; answer: string }, {multipleChoiceOnly=false}: {multipleChoiceOnly?:boolean} = {}): Promise<{ q: QuizQuestion; changed: boolean }> {
   const bank = distinct((await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
-  const orig = bank.find((b) => b.q === wrong.q);
-  const type: QuizQuestion["type"] = orig?.type ?? (/^[OX] \(/.test(wrong.answer) ? "ox" : "mc");
-  const ranked = bank
+  const eligible = multipleChoiceOnly ? bank.filter((q) => q.type === "mc" && q.choices.length === 4) : bank;
+  const orig = eligible.find((b) => b.q === wrong.q);
+  const type: QuizQuestion["type"] = multipleChoiceOnly ? "mc" : orig?.type ?? (/^[OX] \(/.test(wrong.answer) ? "ox" : "mc");
+  const ranked = eligible
     .filter((b) => b.type === type && b.q !== wrong.q && answerLabel(b) !== wrong.answer)
     .map((b) => ({ b, s: similarity(b.q, wrong.q) }))
     .sort((x, y) => y.s - x.s);
@@ -374,7 +329,8 @@ export async function variantQuestion(topic: Topic, wrong: { q: string; answer: 
   const near = ranked.slice(0, 3);
   if (near.length) return { q: shuffleChoices(near[Math.floor(Math.random() * near.length)].b), changed: true };
   if (orig) return { q: shuffleChoices(orig), changed: false };
-  const any = shuffle(bank.length ? bank : offlineQuestions(topic))[0];
+  const fallback = multipleChoiceOnly ? offlineQuestions(topic).filter((q) => q.type === "mc" && q.choices.length === 4) : offlineQuestions(topic);
+  const any = shuffle(eligible.length ? eligible : fallback)[0];
   return { q: shuffleChoices(any), changed: true };
 }
 const answerLabel = (q: QuizQuestion) => (q.type === "mc" ? q.choices[q.answer] : q.answer ? "O (맞다)" : "X (틀리다)");

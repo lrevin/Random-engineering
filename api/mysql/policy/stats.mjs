@@ -61,3 +61,27 @@ export function averageScore(records) {
         return 0;
     return rs.reduce((a, r) => a + (r.score / r.total) * 10, 0) / rs.length;
 }
+/** "YYYY-MM-DD"에 n일을 더한 날짜 (시간대와 상관없이 날짜만 계산) */
+export const addDays = (k, n) => {
+    const d = new Date(k + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+};
+/** 연속 기록 구간들 (최근 것부터): 공부한 날 + 지킨 날이 하루도 빠짐없이 이어진 기간 */
+export function streakRuns(records, kept = []) {
+    const keptSet = new Set(kept);
+    const days = [...studyDays(records, kept)].sort();
+    const runs = [];
+    for (const k of days) {
+        const last = runs[runs.length - 1];
+        if (last && addDays(last.end, 1) === k) {
+            last.end = k;
+            last.days++;
+            if (keptSet.has(k))
+                last.kept++;
+        }
+        else
+            runs.push({ start: k, end: k, days: 1, kept: keptSet.has(k) ? 1 : 0 });
+    }
+    return runs.reverse();
+}

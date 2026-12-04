@@ -16,7 +16,7 @@ import {
   readExamStore, saveExamResult, subjectFailed, type ActiveExam, type ExamPaper, type ExamResult,
 } from "@/lib/exam";
 import { dateKey, fmtDate } from "@/lib/stats";
-import { radius, shadow, useColors } from "@/theme";
+import { radius, screenBg, shadow, useColors } from "@/theme";
 import { answerText, isCorrect, QuestionView } from "./quiz";
 
 type Store = Awaited<ReturnType<typeof readExamStore>>;
@@ -108,7 +108,7 @@ export default function Exam() {
   // ───────── 준비 중 ─────────
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
+      <SafeAreaView style={{ flex: 1, ...screenBg(c), alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
         <ActivityIndicator size="large" color={c.accent} />
         <T size={17} weight="semibold" center>{loading} 모의고사를 준비하고 있어요</T>
         <T size={14} color="muted" center>과목마다 {EXAM_PER_SUBJECT}문제씩 골고루 뽑고 있어요.</T>
@@ -204,7 +204,7 @@ export default function Exam() {
           </>
         )}
 
-        {wrong.length > 0 && <Btn title={premium ? "틀린 문제 변형해서 다시 풀기" : "틀린 문제 다시 풀기 (프리미엄)"} variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/review")} />}
+        {wrong.length > 0 && <Btn title="틀린 문제 변형해서 다시 풀기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/review?source=exam")} />}
         <Btn title="모의고사 목록으로" variant="primary" size="lg" onPress={() => { setPaper(null); setResult(null); }} />
         <Btn title="닫기" variant="ghost" onPress={() => router.back()} />
       </Screen>

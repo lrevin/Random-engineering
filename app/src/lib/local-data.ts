@@ -25,6 +25,8 @@ export const LOCAL_KEYS = {
   // ── 계정 · 설정
   mode: { key: "pg.mode", group: "account", desc: "둘러보기 / 로그인 상태", server: false },
   prefs: { key: "pg.prefs", group: "account", desc: "닉네임 · 관심 분야(자격증 포함) · 난이도 · 공부 시간 · 알림", server: true },
+  profileLook: { key: "pg.profileLook", group: "account", desc: "프로필 캐릭터 · 배경", server: false },
+  machine: { key: "pg.machine", group: "account", desc: "고른 뽑기 기계 · 둘러보기에서 산 뽑기 기계", server: false },
   onboarded: { key: "pg.onboarded", group: "account", desc: "처음 설정을 마쳤는지", server: false },
   uid: { key: "pg.uid", group: "account", desc: "친구 추가용 UID 8자리", server: true },
   records: { key: "pg.records", group: "account", desc: "공부 기록 (퀴즈 점수 · 경험치 · 오답)", server: true },
@@ -36,6 +38,7 @@ export const LOCAL_KEYS = {
   tickets: { key: "pg.battleTickets", group: "wallet", desc: "이번 달 무료 배틀권 · 산 배틀권", server: true },
   adViews: { key: "pg.adViews", group: "wallet", desc: "오늘 광고 본 횟수", server: true },
   boost: { key: "pg.boost", group: "wallet", desc: "경험치 2배 부스터가 끝나는 시각", server: true },
+  items: { key: "pg.items", group: "wallet", desc: "둘러보기에서 산 변형 문제권 · 힌트권 · 배틀 보험 개수", server: true },
   skins: { key: "pg.skins", group: "wallet", desc: "가진 스킨 · 쓰는 스킨 · 칭호 · 받은 연속 기록 보상", server: true },
   // ── 학습 진행
   kept: { key: "pg.keptDays", group: "progress", desc: "보호권 · 복구로 지킨 날", server: true },
@@ -44,10 +47,11 @@ export const LOCAL_KEYS = {
   questClaims: { key: "pg.questClaims", group: "progress", desc: "받은 퀘스트 보상 키", server: true },
   exam: { key: "pg.exam", group: "progress", desc: "모의고사 결과 · 오늘 본 횟수 · 1회권 · 모의고사 오답 (회원은 계정에 보관: progress-sync.ts)", server: true },
   reviewDone: { key: "pg.review.done2", group: "progress", desc: "오답 다시 풀기로 해결한 오답과 시각 (회원은 계정에 보관: progress-sync.ts)", server: true },
-  activities: { key: "pg.activities", group: "device", desc: "같은 기기의 서버 풀이 요청·답안 복원 (회원별 접미사)", server: false },
+  activities: { key: "pg.activities", group: "device", desc: "같은 기기의 서버 풀이 요청·답안 복원 (회원별·기능별, 모의고사 오답은 review.exam 접미사)", server: false },
   recall: { key: "pg.recall", group: "progress", desc: "주제별 마지막 복습 시각 (회원은 계정에 보관: progress-sync.ts)", server: true },
   certDates: { key: "pg.certDates", group: "progress", desc: "자격증별 시험일 (회원은 계정에 보관: progress-sync.ts)", server: true },
   speed: { key: "pg.speed", group: "progress", desc: "스피드 퀴즈 최고 기록 · 오늘 받은 경험치", server: true },
+  boss: { key: "pg.boss", group: "progress", desc: "둘러보기 오답 보스전: 이번 주 판 (주 1회 · 진행 상황)", server: false },
   // ── 이 휴대폰에만
   active: { key: "pg.active", group: "device", desc: "진행 중인 공부 · 퀴즈 (앱을 껐다 켜도 이어서)", server: false },
   examActive: { key: "pg.exam.active", group: "device", desc: "풀고 있는 모의고사 (이어 풀기)", server: false },

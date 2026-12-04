@@ -4,6 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { domainById, levelText, type Topic } from "@/data";
+import { finishedTopics, readCachedActivity } from "@/lib/activity-cache";
 import { useApp } from "@/lib/app-state";
 import { domainMastery, maxRpFor } from "@/lib/rank";
 import { DAILY_MIN_CORRECT, DAILY_TOPIC_GEARS, dailyDone, dailyKey, dailyTopic } from "@/lib/daily";
@@ -11,14 +12,13 @@ import { studyMinutesFor } from "@/lib/economy";
 import { prefetchQuiz } from "@/lib/quiz";
 import { dueTopics, readRecallLog, type RecallLog } from "@/lib/recall";
 import { radius, raised, shadow, useColors } from "@/theme";
-import { useMilestones } from "./Milestones";
 import { useQuests } from "./Quests";
 import { DomainIcon, Icon } from "./Icon";
 import { Badge, Btn, levelTone, T, tap } from "./ui";
 import { TierBadge } from "./Rank";
 
-/** 홈의 세 칸: 퀘스트 · 오늘의 주제 · 오늘의 복습 */
-export function TodayRow() {
+/** 홈의 세 칸: 왼쪽 큰 칸 오늘의 주제 | 오른쪽 위아래로 퀘스트 · 오늘의 복습 */
+export function TodayRow({ compact }: { compact?: boolean } = {}) {
   const { mode, catalogVersion, records, active, setActive, prefs, premium, questClaims, claimQuest, uid } = useApp();
   const c = useColors();
   const day = new Date().toDateString();
@@ -30,16 +30,20 @@ export function TodayRow() {
   const claimed = questClaims.includes(rewardKey);
   const [log, setLog] = useState<RecallLog>({});
   const [open, setOpen] = useState(false);
-  useFocusEffect(useCallback(() => { readRecallLog().then(setLog); }, []));
+  /** 회원: 끝냈지만 아직 서버로 보내기 전인 복습 주제 */
+  const [finished, setFinished] = useState<string[]>([]);
+  useFocusEffect(useCallback(() => {
+    readRecallLog().then(setLog);
+    if (mode === "user") readCachedActivity("recall").then((x) => setFinished(finishedTopics(x))).catch(() => {});
+  }, [mode]));
   const localDue = useMemo(() => dueTopics(records, log).length, [records, log]);
-  const due=mode==='user'?(rewards?.recall.length??0):localDue;
-  // 퀘스트 칸: 오늘 진행 + 일일·주간·이달·프리미엄·연속 기록 보상 중 받을 것
+  const due=mode==='user'?(rewards?.recall.filter(t=>!finished.includes(t.topicId)).length??0):localDue;
+  // 퀘스트 칸: 오늘 진행 + 일일·주간·이달·프리미엄 보상 중 받을 것
   const q = useQuests("day");
   const w = useQuests("week");
   const m = useQuests("month");
   const p = useQuests("premium");
-  const ms = useMilestones();
-  const ready = q.ready + w.ready + m.ready + p.ready + ms.ready;
+  const ready = q.ready + w.ready + m.ready + p.ready;
 
   const onDaily = () => {
     tap();
@@ -65,66 +69,74 @@ export function TodayRow() {
     router.push("/study");
   };
 
-
-  const tile = (pressed: boolean, hot: boolean) => ({
-    flex: 1, alignItems: "center" as const, gap: 2, paddingVertical: 10, paddingHorizontal: 6,
-    borderRadius: radius.md, borderWidth: 1, borderColor: hot ? c.accent : c.line, backgroundColor: c.paper,
-    ...raised(hot ? c.accentDeep : c.paperEdge, pressed, 3), ...(!pressed ? shadow(c, 1) : null),
-  });
-  /** 세 칸 모양을 똑같이: 그림 · 이름 · 값 · 아래 한 줄 */
-  const body = (icon: ReactNode, label: string, value: string, sub: string, subColor: "accent" | "success" | "muted" | "ink2", gear?: boolean, lines = 1) => (
-    <>
-      <View style={{ height: 32, justifyContent: "center" }}>{icon}</View>
-      <T size={11} color="muted" numberOfLines={1}>{label}</T>
-      {lines > 1 ? (
-        // 한글은 글자 단위로 줄이 바뀌어서, 단어 단위로 끊기게 단어마다 따로 놓음 (최대 lines줄)
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 4, maxHeight: 18 * lines, overflow: "hidden" }}>
-          {value.split(" ").map((w, i) => <T key={i} size={14} weight="bold" style={{ lineHeight: 18 }}>{w}</T>)}
-        </View>
-      ) : (
-        <T size={14} weight="bold" numberOfLines={1} center style={{ lineHeight: 18 }}>{value}</T>
-      )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-        {gear && <Icon name="gear" size={14} />}
-        <T size={11} weight="semibold" color={subColor} numberOfLines={1}>{sub}</T>
+  /** 오른쪽 작은 칸: 왼쪽 그림 + 오른쪽 이름 · 값 · 아래 한 줄 */
+  const side = (to: "/quests" | "/recall", a11y: string, hot: boolean, icon: ReactNode, label: string, value: string, sub: string, subColor: "accent" | "success" | "muted" | "ink2") => (
+    <Pressable onPress={() => { tap(); router.push(to); }} accessibilityRole="button" accessibilityLabel={a11y}
+      style={({ pressed }) => ({
+        flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: compact ? 4 : 7,
+        borderRadius: radius.md, borderWidth: 1, borderColor: hot ? c.accent : c.line, backgroundColor: c.paper,
+        ...raised(hot ? c.accentDeep : c.paperEdge, pressed, 3), ...(!pressed ? shadow(c, 1) : null),
+      })}>
+      {icon}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {!compact && <T size={11} color="muted" numberOfLines={1} style={{ lineHeight: 15 }}>{label}</T>}
+        <T size={15} weight="bold" numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 20 }}>{value}</T>
+        <T size={11} weight="semibold" color={subColor} numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 15 }}>{sub}</T>
       </View>
-    </>
+    </Pressable>
   );
 
+  // 큰 칸은 슬롯머신 몸통과 같은 짙은 테마색이라 글자는 늘 밝은색
+  const light = { color: "#fffaf0" }, soft = { color: "rgba(255,250,240,0.78)" };
+  const title = topic?.ko ?? "관심 분야를 골라 주세요";
+  // 이름이 길어 두 줄이 되면 글자와 그림을 줄여 서로 겹치지 않게
+  const long = title.length > 8;
+  const titleSize = compact ? (long ? 15 : 18) : long ? 18 : 23;
+  const art = compact ? (long ? 28 : 38) : long ? 44 : 54;
+  const claimable = !!topic && done && !claimed;
+
   return (
-    <View style={{ flexDirection: "row", gap: 8 }}>
+    <View style={{ flexDirection: "row", gap: 10, height: compact ? 108 : 142 }}>
       {topic && <DailySheet open={open} topic={topic} onClose={() => setOpen(false)} onStart={startDaily} />}
-      <Pressable onPress={() => { tap(); router.push("/quests"); }} accessibilityRole="button" accessibilityLabel={`퀘스트 ${q.doneCount}/${q.quests.length} 완료${ready ? `, 받을 보상 ${ready}개` : ""}`} style={({ pressed }) => tile(pressed, ready > 0)}>
-        {body(
-          <Icon name={q.allDone && q.bonusClaimed ? "chest-open" : "chest"} size={32} />,
-          "퀘스트",
-          `오늘 ${q.doneCount} / ${q.quests.length}`,
+      {/* 왼쪽 큰 칸: 오늘의 주제 */}
+      <Pressable onPress={onDaily} accessibilityRole="button" accessibilityLabel={topic ? `오늘의 주제 ${topic.ko}` : "관심 분야 고르기"}
+        style={({ pressed }) => ({
+          flex: 1.3, minWidth: 0, padding: compact ? 10 : 14, borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.slot,
+          ...(c.grad.hero ? { experimental_backgroundImage: c.grad.hero } : null),
+          ...(c.mode === "dark" ? { borderWidth: 1, borderColor: c.line2 } : null),
+          ...raised(claimable ? c.accent : c.slotEdge, pressed, 4), ...(!pressed ? shadow(c, 2) : null),
+        })}>
+        {topic && <DomainIcon id={topic.domain} size={art} style={{ position: "absolute", right: 12, bottom: compact ? 8 : 12 }} />}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Icon name="star" size={16} />
+          <T size={12} weight="semibold" numberOfLines={1} style={soft}>오늘의 주제</T>
+        </View>
+        {/* 한글이 글자 단위로 끊기지 않게 단어마다 따로 놓음 (최대 두 줄) */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 5, marginTop: 2, maxHeight: Math.round(titleSize * 1.3) * 2, overflow: "hidden" }}>
+          {title.split(" ").map((x, i) => (
+            <T key={i} size={titleSize} weight="bold" numberOfLines={1} adjustsFontSizeToFit style={{ ...light, lineHeight: Math.round(titleSize * 1.3), maxWidth: "100%" }}>{x}</T>
+          ))}
+        </View>
+        <View style={{ flex: 1 }} />
+        {topic ? (
+          <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, ...(claimable ? { backgroundColor: c.accent, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 2 } : null) }}>
+            <Icon name={claimed ? "check" : "gear"} size={16} color={claimed ? "#fffaf0" : undefined} />
+            <T size={13} weight="bold" style={claimable ? { color: c.accentInk } : light}>{claimed ? "완료" : claimable ? `받기 +${DAILY_TOPIC_GEARS}` : `+${DAILY_TOPIC_GEARS}`}</T>
+          </View>
+        ) : <T size={13} weight="semibold" style={light}>고르러 가기 ›</T>}
+      </Pressable>
+      {/* 오른쪽: 퀘스트 · 복습 */}
+      <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+        {side("/quests", `퀘스트 ${q.doneCount}/${q.quests.length} 완료${ready ? `, 받을 보상 ${ready}개` : ""}`, ready > 0,
+          <Icon name={q.allDone && q.bonusClaimed ? "chest-open" : "chest"} size={compact ? 26 : 32} />, "퀘스트",
+          compact ? `퀘스트 ${q.doneCount}/${q.quests.length}` : `오늘 ${q.doneCount} / ${q.quests.length}`,
           ready ? `받을 보상 ${ready}개 ›` : q.allDone ? "오늘 완료!" : "보러 가기 ›",
-          ready ? "accent" : q.allDone ? "success" : "ink2",
-        )}
-      </Pressable>
-      <Pressable onPress={onDaily} accessibilityRole="button" accessibilityLabel={topic ? `오늘의 주제 ${topic.ko}` : "관심 분야 고르기"} style={({ pressed }) => tile(pressed, done && !claimed)}>
-        {topic
-          ? body(
-            <DomainIcon id={topic.domain} size={30} />,
-            "오늘의 주제",
-            topic.ko,
-            claimed ? "완료" : done ? `받기 +${DAILY_TOPIC_GEARS}` : `+${DAILY_TOPIC_GEARS}`,
-            claimed ? "success" : done ? "accent" : "ink2",
-            !claimed,
-            2,
-          )
-          : body(<Icon name="star" size={30} />, "오늘의 주제", "관심 분야 필요", "고르러 가기 ›", "accent")}
-      </Pressable>
-      <Pressable onPress={() => { tap(); router.push("/recall"); }} accessibilityRole="button" accessibilityLabel={`오늘 복습할 주제 ${due}개`} style={({ pressed }) => tile(pressed, due > 0)}>
-        {body(
-          <Icon name={due ? "book" : "check"} size={30} color={due ? undefined : c.success} />,
-          "오늘의 복습",
-          due ? `${due}개 주제` : "다 했어요",
-          due ? "잊기 전에 복습 ›" : "2일마다 돌아와요",
-          due ? "accent" : "muted",
-        )}
-      </Pressable>
+          ready ? "accent" : q.allDone ? "success" : "ink2")}
+        {side("/recall", `오늘 복습할 주제 ${due}개`, due > 0,
+          <Icon name={due ? "book" : "check"} size={compact ? 26 : 32} color={due ? undefined : c.success} />, "오늘의 복습",
+          compact ? (due ? `복습 ${due}개` : "복습 완료") : due ? `${due}개 주제` : "다 했어요",
+          due ? "복습하기 ›" : "내일 또 만나요", due ? "accent" : "muted")}
+      </View>
     </View>
   );
 }

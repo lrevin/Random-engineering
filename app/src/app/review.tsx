@@ -1,5 +1,5 @@
 import {ServerPractice} from "@/components/ServerPractice";
-import { router } from "expo-router";
+import { useLocalSearchParams, router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,18 +8,21 @@ import { Icon } from "@/components/Icon";
 import { SectionTitle } from "@/components/StatTile";
 import { Badge, Btn, Card, Row, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
+import { changeGuestItem, useItems } from "@/lib/items";
 import { readExamStore, type ExamWrong } from "@/lib/exam";
 import { buildReview, collectWrongs, markDone, readDone, REVIEW_LENGTH, type DoneMap, type ReviewItem } from "@/lib/review";
-import { useColors } from "@/theme";
+import { screenBg, useColors } from "@/theme";
 import { answerText, isCorrect, QuestionView } from "./quiz";
 
 /**
  * 오답 다시 풀기 (프리미엄): 퀴즈·모의고사에서 틀린 문제를 모아, 같은 주제·같은 유형의 변형 문제로 다시 풉니다.
+ * 모의고사 결과에서 진입하면 모의고사 오답만 고르고 변형·보충도 4지선다로 제한합니다.
  * 변형 문제를 맞히면 그 오답은 목록에서 빠집니다.
  */
-export default function Review(){const {mode}=useApp();return mode==='user'?<ServerPractice purpose="review"/>:<GuestReview/>;}
-function GuestReview() {
+export default function Review(){const {mode}=useApp();const {source}=useLocalSearchParams<{source?:string}>();const examOnly=source==='exam';return mode==='user'?<ServerPractice examOnly={examOnly}/>:<GuestReview examOnly={examOnly}/>;}
+function GuestReview({examOnly=false}:{examOnly?:boolean}) {
   const { records, premium } = useApp();
+  const tickets = useItems()?.review_ticket ?? 0;
   const c = useColors();
   const [examWrongs, setExamWrongs] = useState<ExamWrong[] | null>(null);
   const [done, setDone] = useState<DoneMap>({});
@@ -32,16 +35,17 @@ function GuestReview() {
     Promise.all([readExamStore(), readDone()]).then(([s, d]) => { setExamWrongs(s.wrongs); setDone(d); });
   }, []);
 
-  const wrongs = useMemo(() => collectWrongs(records, examWrongs ?? [], done), [records, examWrongs, done]);
+  const wrongs = useMemo(() => collectWrongs(examOnly ? [] : records, examWrongs ?? [], done), [records, examWrongs, done, examOnly]);
   const finished = !!items && answers.length >= items.length;
 
   const start = async () => {
-    if (loading || !premium || !wrongs.length) return;
+    if (loading || (!premium && tickets < 1) || !wrongs.length) return;
     setNotice("");
     setLoading(true);
     try {
-      const set = await buildReview(wrongs);
+      const set = await buildReview(wrongs, REVIEW_LENGTH, {multipleChoiceOnly:examOnly});
       if (!set.length) throw new Error("empty");
+      if (!premium) changeGuestItem("review_ticket", -1);
       setAnswers([]);
       setItems(set);
     } catch {
@@ -64,7 +68,7 @@ function GuestReview() {
 
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
+      <SafeAreaView style={{ flex: 1, ...screenBg(c), alignItems: "center", justifyContent: "center", gap: 14, padding: 24 }}>
         <ActivityIndicator size="large" color={c.accent} />
         <T size={17} weight="semibold" center>틀렸던 문제를 변형하고 있어요</T>
         <T size={14} color="muted" center>같은 주제·같은 유형이지만 정답은 달라요.</T>
@@ -122,7 +126,7 @@ function GuestReview() {
           </>
         )}
 
-        {wrongs.length > 0 && <Btn title={`남은 오답 이어서 풀기 (${Math.min(REVIEW_LENGTH, wrongs.length)}문제)`} variant="accent" size="lg" onPress={start} />}
+        {wrongs.length > 0 && (premium || tickets > 0) && <Btn title={`남은 오답 이어서 풀기 (${Math.min(REVIEW_LENGTH, wrongs.length)}문제)`} variant="accent" size="lg" onPress={start} />}
         <Btn title="닫기" variant={wrongs.length ? "ghost" : "primary"} size={wrongs.length ? "md" : "lg"} onPress={() => router.back()} />
       </Screen>
     );
@@ -148,19 +152,20 @@ function GuestReview() {
         <T size={14} color="muted">{wrongs.length ? "아직 해결하지 못한 오답" : ready ? "남은 오답이 없어요. 잘하고 있어요!" : "오답을 모으고 있어요"}</T>
       </Card>
 
-      {premium ? (
+      {premium || tickets > 0 ? (
         <>
           <Btn
-            title={wrongs.length ? `변형 문제로 풀기 (${Math.min(REVIEW_LENGTH, wrongs.length)}문제)` : "풀 오답이 없어요"}
+            title={wrongs.length ? `${premium ? "변형 문제로 풀기" : `변형 문제권으로 풀기 · 남은 ${tickets}개`} (${Math.min(REVIEW_LENGTH, wrongs.length)}문제)` : "풀 오답이 없어요"}
             variant="accent" size="lg" onPress={start} disabled={!ready || !wrongs.length}
           />
           <T size={13} color="muted" center>변형 문제를 맞히면 그 오답은 목록에서 빠지고, 틀리면 그대로 남아요.</T>
         </>
       ) : (
         <Card style={{ gap: 10, borderColor: c.gold, backgroundColor: c.goldSoft }}>
-          <Row gap={8} style={{ flexWrap: "nowrap" }}><Icon name="lock" size={22} color={c.ink} /><T size={16} weight="bold">프리미엄 전용 기능이에요</T></Row>
-          <T size={14} color="ink2">무료 버전에서는 기록 화면에서 오답과 해설을 볼 수 있고, 변형 문제로 다시 푸는 건 프리미엄에서 할 수 있어요.</T>
-          <Btn title="프리미엄 알아보기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/shop")} />
+          <Row gap={8} style={{ flexWrap: "nowrap" }}><Icon name="lock" size={22} color={c.ink} /><T size={16} weight="bold">변형 문제권이 필요해요</T></Row>
+          <T size={14} color="ink2">변형 문제권 1개로 한 번 풀 수 있고, 프리미엄은 무제한이에요.</T>
+          <Btn title="변형 문제권 사기" onPress={() => router.push("/items")} />
+          <Btn title="프리미엄 알아보기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/premium")} />
         </Card>
       )}
       {notice ? <T color="accent" center>{notice}</T> : null}
