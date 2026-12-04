@@ -232,10 +232,10 @@ export default function Match() {
         )}
 
         {!premium && (
-          <Pressable onPress={() => { tap(); router.push("/premium"); }} accessibilityRole="button" accessibilityLabel="프리미엄은 배틀 무제한"
+          <Pressable onPress={() => { tap(); router.push("/premium"); }} accessibilityRole="button" accessibilityLabel="뽑공 Plus는 배틀 무제한"
             style={({ pressed }) => ({ ...panel, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: pressed ? k.line : k.premium })}>
             <Icon name="crown" size={26} />
-            <View style={{ flex: 1 }}><Label size={15}>프리미엄은 배틀 무제한</Label></View>
+            <View style={{ flex: 1 }}><Label size={15}>뽑공 Plus는 배틀 무제한</Label></View>
             <Label color={k.muted}>›</Label>
           </Pressable>
         )}

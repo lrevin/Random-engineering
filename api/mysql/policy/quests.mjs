@@ -69,7 +69,7 @@ export const PERIODS = {
     },
 };
 PERIODS.premium = {
-    title: "프리미엄 퀘스트", tab: "프리미엄", color: "#b07d00", soft: "#fff1c9", bonus: 20,
+    title: "뽑공 Plus 퀘스트", tab: "뽑공 Plus", color: "#b07d00", soft: "#fff1c9", bonus: 20,
     fixed: { id: "exam1", kind: "exam", title: "자격증 모의고사 1번 끝내기", icon: "doc", goal: 1, reward: 12, measure: examsDone },
     pool: [
         { id: "exam3", kind: "exam", title: "자격증 모의고사 3번 끝내기", icon: "books", goal: 3, reward: 18, measure: examsDone },

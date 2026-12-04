@@ -16,7 +16,7 @@ export function PremiumCheckout() {
   // 둘러보기: 시험용으로만 켜기 (실제 결제는 회원만)
   return (
     <View style={{ gap: 10 }}>
-      {!premium && !askUpgrade && <Btn title="프리미엄으로 업그레이드" variant="accent" size="lg" onPress={() => setAskUpgrade(true)} />}
+      {!premium && !askUpgrade && <Btn title="뽑공 Plus로 업그레이드" variant="accent" size="lg" onPress={() => setAskUpgrade(true)} />}
       {!premium && askUpgrade && (
         <View style={{ gap: 10, borderWidth: 1.5, borderColor: c.gold, borderRadius: radius.md, padding: 14, backgroundColor: c.goldSoft }}>
           <T size={14} weight="semibold">구독 결제는 회원가입 후에 할 수 있어요.</T>
@@ -25,7 +25,7 @@ export function PremiumCheckout() {
             <Btn title="취소" size="sm" onPress={() => setAskUpgrade(false)} style={{ flex: 1 }} />
             <Btn title="시험용으로 켜기" variant="accent" size="sm" onPress={async () => {
               const got = await purchasePremium();
-              setBonusNotice(`${got ? `결제 보너스로 톱니바퀴 ${got}개를 받았어요!` : "이번 달 결제 보너스는 이미 받았어요."} 프리미엄 전용 테마 '프리즘 오팔'도 열렸어요.`);
+              setBonusNotice(`${got ? `결제 보너스로 톱니바퀴 ${got}개를 받았어요!` : "이번 달 결제 보너스는 이미 받았어요."} 뽑공 Plus 전용 테마 '프리즘 오팔'도 열렸어요.`);
               setAskUpgrade(false);
             }} style={{ flex: 1 }} />
           </Row>

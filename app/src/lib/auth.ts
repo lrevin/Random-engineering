@@ -24,7 +24,7 @@ export function authErrorMessage(error: unknown) {
     activity_closed:"이미 종료한 풀이예요. 진행 상태를 다시 확인해 주세요.",
     recall_not_due:"아직 복습할 주제가 없어요.",
     review_not_due:"서버에서 확인된 미해결 오답이 없어요.",
-    premium_required:"프리미엄 회원 전용 기능이에요.",
+    premium_required:"뽑공 Plus 회원 전용 기능이에요.",
     exam_ticket_required:"무료 횟수를 사용했어요. 모의고사권이 필요해요.",
     insufficient_balance:"톱니바퀴가 부족해요.",
     study_limit:"학습 시간을 더 추가할 수 없어요.",

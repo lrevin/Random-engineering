@@ -33,7 +33,7 @@ function ItemTile({ icon, count, countTone = "ink2", title, cost, state, gears, 
           disabled={busy || gears < cost} style={{ alignSelf: "stretch" }} />
       ) : (
         <View style={{ alignSelf: "stretch", height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: c.chip }}>
-          <T size={13} color={state === "unlimited" ? "success" : "muted"} weight="semibold" numberOfLines={1} adjustsFontSizeToFit>{{ unlimited: "프리미엄 무제한", full: "가득 찼어요", soon: "준비 중", login: "로그인하면 살 수 있어요" }[state]}</T>
+          <T size={13} color={state === "unlimited" ? "success" : "muted"} weight="semibold" numberOfLines={1} adjustsFontSizeToFit>{{ unlimited: "뽑공 Plus 무제한", full: "가득 찼어요", soon: "준비 중", login: "로그인하면 살 수 있어요" }[state]}</T>
         </View>
       )}
     </View>
