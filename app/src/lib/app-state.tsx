@@ -801,15 +801,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
-  /** 결제하는 순간 톱니바퀴를 계정에 추가. 같은 달에 껐다 켜도 한 번만 (결제 한 번 = 보너스 한 번) */
+  /** 맨 처음 결제하는 순간 톱니바퀴를 계정에 추가 (다시 결제할 때는 없음) */
   const purchasePremium = useCallback(async () => {
     if(mode==="user"){await remoteWallet("premium");return 0;}
     setPremium(true);
-    const month = monthKey();
     const got = await readJSON<string[]>(K.premiumBonus, []);
     // 예전 방식(배틀 기록 목록)으로 받은 달도 받은 것으로 침
-    if (got.includes(month) || appliedRef.current.includes("premium-bonus:" + month)) return 0;
-    writeJSON(K.premiumBonus, [...got, month].slice(-36));
+    if (got.length || appliedRef.current.some((k) => k.startsWith("premium-bonus:"))) return 0;
+    writeJSON(K.premiumBonus, [monthKey()]);
     gearsRef.current += PREMIUM_BONUS_GEARS;
     setGears(gearsRef.current);
     writeJSON(K.gears, gearsRef.current);

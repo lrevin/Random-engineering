@@ -34,7 +34,7 @@ export const LOCAL_KEYS = {
   gears: { key: "pg.gears", group: "wallet", desc: "톱니바퀴 잔액", server: true },
   freezes: { key: "pg.freezes", group: "wallet", desc: "연속 기록 보호권 개수", server: true },
   premium: { key: "pg.premium", group: "wallet", desc: "뽑공 Plus 여부 (지금은 시험용)", server: true },
-  premiumBonus: { key: "pg.premiumBonus", group: "wallet", desc: "결제 보너스 톱니바퀴를 받은 달 목록", server: true },
+  premiumBonus: { key: "pg.premiumBonus", group: "wallet", desc: "결제 보너스 톱니바퀴를 받은 달 (한 번만 줌)", server: true },
   tickets: { key: "pg.battleTickets", group: "wallet", desc: "이번 달 무료 배틀권 · 산 배틀권", server: true },
   adViews: { key: "pg.adViews", group: "wallet", desc: "오늘 광고 본 횟수", server: true },
   boost: { key: "pg.boost", group: "wallet", desc: "경험치 2배 부스터가 끝나는 시각", server: true },

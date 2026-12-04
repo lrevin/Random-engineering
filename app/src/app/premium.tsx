@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Animated, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
@@ -8,7 +7,7 @@ import { PremiumCheckout } from "@/components/PremiumCheckout";
 import { T, tap } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
 import {
-  BATTLE_TICKET_COST, EXAM_TICKET_COST, FREE_BATTLE_TICKETS, FREE_EXAMS_PER_DAY, FREE_MAX_STUDY_MIN, PREMIUM_BONUS_GEARS, PREMIUM_MAX_STUDY_MIN,
+  FREE_BATTLE_TICKETS, FREE_EXAMS_PER_DAY, FREE_MAX_STUDY_MIN, PREMIUM_BONUS_GEARS, PREMIUM_MAX_STUDY_MIN,
 } from "@/lib/economy";
 import { radius, shadow, useColors } from "@/theme";
 import { paletteFor } from "@/themes";
@@ -27,7 +26,6 @@ export default function Premium() {
   const { mode, premium, refreshWallet } = useApp();
   const c = useColors();
   const { height } = useWindowDimensions();
-  const [more, setMore] = useState(false);
   const [slide] = useState(() => new Animated.Value(1));
   useFocusEffect(useCallback(() => { if (mode === "user") void refreshWallet().catch(() => {}); }, [mode, refreshWallet]));
   useEffect(() => { Animated.timing(slide, { toValue: 0, duration: 260, useNativeDriver: true }).start(); }, [slide]);
@@ -63,29 +61,10 @@ export default function Premium() {
               ))}
             </View>
 
-            {/* 무료 횟수를 다 쓴 뒤: 아이템 상점 이용권 */}
-            <View style={{ gap: 8 }}>
-              <T size={13} color="ink2">무료 횟수를 다 쓰면 톱니바퀴로 더 할 수 있어요</T>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <TicketPrice icon="ticket" name="배틀권" cost={BATTLE_TICKET_COST} />
-                <TicketPrice icon="medal" name="모의고사권" cost={EXAM_TICKET_COST} />
-              </View>
-            </View>
-
-            <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line2 }}>
-              <Pressable onPress={() => { tap(); setMore(!more); }} accessibilityRole="button" accessibilityState={{ expanded: more }}
-                style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 12 }}>
-                <T size={14} weight="bold" style={{ flex: 1 }}>구독 보상과 공통 혜택</T>
-                <Ionicons name={more ? "chevron-up" : "chevron-down"} size={18} color={c.muted} />
-              </Pressable>
-              {more && (
-                <View style={{ gap: 10, paddingBottom: 14 }}>
-                  <Perk art={<Icon name="gear" size={24} />} tag="뽑공 Plus">결제하면 톱니바퀴 {PREMIUM_BONUS_GEARS}개</Perk>
-                  <Perk art={<PrismSwatch />} tag="뽑공 Plus">전용 테마 &apos;프리즘 오팔&apos;</Perk>
-                  <Perk art={<Icon name="user-plus" size={24} />} tag="공통">친구 추가 · 친구 목록</Perk>
-                  <Perk art={<Icon name="trophy" size={24} />} tag="공통">공부 기록 · 업적</Perk>
-                </View>
-              )}
+            {/* 구독 보상 */}
+            <View style={{ gap: 10 }}>
+              <Perk art={<Icon name="gear" size={26} />}>첫 구독 시 톱니바퀴 {PREMIUM_BONUS_GEARS}개 즉시 지급</Perk>
+              <Perk art={<PrismSwatch />}>구독 기간 동안 &apos;프리즘 오팔&apos; 테마 제공</Perk>
             </View>
           </ScrollView>
 
@@ -114,25 +93,11 @@ function TableRow({ first, free, paid, head }: { first: ReactNode; free: string 
   );
 }
 
-/** 이용권 한 장 값 */
-function TicketPrice({ icon, name, cost }: { icon: IconName; name: string; cost: number }) {
-  const c = useColors();
-  return (
-    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper }}>
-      <Icon name={icon} size={24} />
-      <T size={13} weight="semibold" numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1 }}>{name}</T>
-      <Icon name="gear" size={16} />
-      <T size={13} weight="bold">{cost}</T>
-    </View>
-  );
-}
-
-function Perk({ art, tag, children }: { art: ReactNode; tag: string; children: ReactNode }) {
+function Perk({ art, children }: { art: ReactNode; children: ReactNode }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      {art}
-      <T size={14} style={{ flex: 1 }}>{children}</T>
-      <T size={12} color="muted">{tag}</T>
+      <View style={{ width: 26, alignItems: "center" }}>{art}</View>
+      <T size={15} weight="semibold" style={{ flex: 1 }}>{children}</T>
     </View>
   );
 }

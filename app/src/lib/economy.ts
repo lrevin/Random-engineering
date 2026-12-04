@@ -22,7 +22,7 @@ export const MAX_RESTORE_DAYS = 2;
 export const MAX_MISSED_DAYS = 2;
 
 // ───────── 무료 / 유료 버전 ─────────
-/** 프리미엄을 결제하는 순간 계정에 넣어 주는 톱니바퀴 (결제 주기인 한 달에 한 번) */
+/** 프리미엄을 결제하는 순간 계정에 넣어 주는 톱니바퀴 (맨 처음 결제 때 한 번만) */
 export const PREMIUM_BONUS_GEARS = 300;
 /** 자격증 모의고사: 무료는 하루 이 횟수까지, 프리미엄은 무제한 */
 export const FREE_EXAMS_PER_DAY = 1;
