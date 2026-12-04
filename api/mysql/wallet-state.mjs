@@ -1,5 +1,5 @@
-import {assetsState} from './purchase-service.mjs';
-import {ITEMS} from './purchase-policy.mjs';
+import {assetsState,equip} from './purchase-service.mjs';
+import {ITEMS,PREMIUM_THEMES} from './purchase-policy.mjs';
 const json=v=>typeof v==='string'?JSON.parse(v):v;
 import {kstDayStartUtc} from './ad-reward.mjs';
 export async function walletState(db,id,now=new Date()){
@@ -22,5 +22,8 @@ export async function walletState(db,id,now=new Date()){
  const [claims]=await db.execute("SELECT request_id FROM wallet_transactions WHERE user_id=? AND reason='quest'",[id]);
  // 오늘(한국 시간) 서버가 확인해 지급한 광고 보상 횟수 (AdMob SSV)
  const [[ads]]=await db.execute("SELECT COUNT(*) AS n FROM wallet_transactions WHERE user_id=? AND reason='ad_reward' AND created_at>=?",[id,kstDayStartUtc(now)]);
- return {balance:Number(w.balance),revision:String(last?.id??0),state,claims:claims.map(x=>x.request_id),adsToday:Number(ads.n),assets:await assetsState(db,id)};
+ const assets=await assetsState(db,id);
+ // 무료로 돌아가면 프리미엄 전용 테마를 벗기고 기본 테마로
+ if(!state.premium&&PREMIUM_THEMES.includes(assets.activeSkin)){await equip(db,id,'skin','classic');assets.activeSkin='classic';}
+ return {balance:Number(w.balance),revision:String(last?.id??0),state,claims:claims.map(x=>x.request_id),adsToday:Number(ads.n),assets};
 }

@@ -1,7 +1,7 @@
 // 뽑공 프리미엄 월 구독 (토스페이먼츠 카드 자동결제) — 규칙 숫자는 subscription-policy.mjs
 // 1) 앱: POST /me/subscription/checkout → 결제 페이지 주소(20분짜리 서명 토큰)를 받아 브라우저로 엶
 // 2) 결제 페이지(GET /billing/start): 토스 결제창에서 카드 등록 → 토스가 /billing/success?authKey&customerKey 로 보냄
-// 3) 서버: 빌링키 발급 → 첫 달 결제 → 구독 시작 (+톱니바퀴 300) → 앱 주소 ppobgong://billing?result=success 로 돌려보냄
+// 3) 서버: 빌링키 발급 → 첫 달 결제 → 구독 시작 (맨 처음 결제면 톱니바퀴 300) → 앱 주소 ppobgong://billing?result=success 로 돌려보냄
 // 4) 매달: API 서버가 10분마다 결제일이 된 구독을 자동결제 (실패하면 하루 뒤 다시, 3번 실패하면 종료)
 // 5) 해지: 다음 결제를 하지 않고 지금 기간이 끝날 때까지 프리미엄 유지 (기간 안에는 해지 취소 가능)
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -28,23 +28,27 @@ export function createSubscriptionService({ auth, toss = createToss(), clientKey
       return action(db, u.id);
     }));
   }
+  /** 첫 결제 톱니바퀴를 받은 적이 있는지 (계정마다 한 번) */
+  const bonusGiven = async (db, id) => !!(await db.execute("SELECT id FROM wallet_transactions WHERE user_id=? AND reason='premium_bonus' LIMIT 1", [id]))[0].length;
   const row = async (db, id, lock = false) => (await db.execute(`SELECT * FROM subscriptions WHERE user_id=?${lock ? ' FOR UPDATE' : ''}`, [id]))[0][0] ?? null;
-  function view(r) {
+  async function view(db, id) {
+    const r = await row(db, id);
     const at = now(), status = effectiveStatus(r, at), end = instant(r?.current_period_end);
     return {
-      available: enabled, status, plan: 'premium_monthly', amount: r?.amount ?? SUB_PRICE, bonusGears: SUB_BONUS_GEARS,
+      available: enabled, status, plan: 'premium_monthly', amount: r?.amount ?? SUB_PRICE, bonusGears: await bonusGiven(db, id) ? 0 : SUB_BONUS_GEARS,
       premium: !!end && end > at, currentPeriodEnd: end && end > at ? end.toISOString() : null,
       nextChargeAt: r && ['active', 'past_due'].includes(r.status) ? iso(r.next_charge_at) : null,
       canceledAt: status === 'canceled' ? iso(r.canceled_at) : null, card: status === 'none' || status === 'ended' ? null : r?.card_label ?? null,
       failedAttempts: r?.status === 'past_due' ? Number(r.failed_attempts) : 0,
     };
   }
-  /** 결제 성공 반영: 기간 시작 · 끝, 다음 결제일, 결제 기록, 톱니바퀴 */
+  /** 결제 성공 반영: 기간 시작 · 끝, 다음 결제일, 결제 기록, 맨 처음 결제면 톱니바퀴 */
   async function applyPaid(db, userId, payment, paymentKey, approvedAt) {
     await db.execute("UPDATE subscription_payments SET status='done',payment_key=?,approved_at=? WHERE order_id=?", [paymentKey ?? null, approvedAt ?? now(), payment.order_id]);
     await db.execute("UPDATE subscriptions SET status='active',current_period_start=?,current_period_end=?,next_charge_at=?,failed_attempts=0,canceled_at=NULL WHERE user_id=?",
       [instant(payment.period_start), instant(payment.period_end), instant(payment.period_end), userId]);
-    const value = await walletState(db, userId, now());
+    const value = await walletState(db, userId, now()); // 지갑 행 잠금
+    if (await bonusGiven(db, userId)) return;
     const [res] = await db.execute("INSERT IGNORE INTO wallet_transactions(user_id,amount,reason,request_id) VALUES (?,?,'premium_bonus',?)", [userId, SUB_BONUS_GEARS, 'sub:' + payment.order_id]);
     if (res.affectedRows) await db.execute('UPDATE wallets SET balance=? WHERE user_id=?', [Math.min(999999, value.balance + SUB_BONUS_GEARS), userId]);
   }
@@ -91,7 +95,7 @@ export function createSubscriptionService({ auth, toss = createToss(), clientKey
 
   return {
     enabled,
-    status: (header) => member(header, async (db, id) => view(await row(db, id))),
+    status: (header) => member(header, view),
     /** 결제 페이지 주소 (20분 유효). 이미 구독 중이면 거절, 해지했지만 기간이 남았으면 '해지 취소'를 쓰게 함 */
     checkout: (header) => member(header, async (db, id) => {
       if (!enabled) throw new AuthError('billing_unavailable', 503);
@@ -150,14 +154,14 @@ export function createSubscriptionService({ auth, toss = createToss(), clientKey
       if (status === 'active') await db.execute("UPDATE subscriptions SET status='canceled',canceled_at=?,next_charge_at=NULL WHERE user_id=?", [now(), id]);
       else if (status === 'past_due') { await db.execute("UPDATE subscriptions SET status='ended',canceled_at=?,next_charge_at=NULL,billing_key=NULL WHERE user_id=?", [now(), id]); removeKey(r.billing_key); }
       else throw new AuthError('not_subscribed', 409);
-      return view(await row(db, id));
+      return view(db, id);
     }),
     /** 해지 취소 (기간이 남았고 카드가 그대로일 때) */
     resume: (header) => member(header, async (db, id) => {
       const r = await row(db, id, true);
       if (effectiveStatus(r, now()) !== 'canceled' || !r.billing_key) throw new AuthError('not_canceled', 409);
       await db.execute("UPDATE subscriptions SET status='active',canceled_at=NULL,next_charge_at=current_period_end WHERE user_id=?", [id]);
-      return view(await row(db, id));
+      return view(db, id);
     }),
     /** 탈퇴 유예가 끝나 곧 지워질 계정의 토스 빌링키를 먼저 삭제 (계정 정리 직전에 부름) */
     async releaseDeleted() {
