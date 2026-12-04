@@ -135,10 +135,12 @@ let premiumOn = false;
 export function setThemePremium(on: boolean) {
   if (premiumOn === on) return;
   premiumOn = on;
-  listeners.forEach((f) => f());
+  // 무료로 돌아가면 전용 테마를 벗기고 기본 테마로
+  if (!on && isPremiumTheme(state.active)) set({ ...state, active: "classic" });
+  else listeners.forEach((f) => f());
 }
 /** 실제로 보여 줄 테마 (쓰던 프리미엄 전용 테마는 프리미엄일 때만) */
-const effectiveActive = () => (isPremiumTheme(state.active) && !premiumOn && !FREE_PREVIEW ? "classic" : state.active);
+const effectiveActive = () => (isPremiumTheme(state.active) && !premiumOn ? "classic" : state.active);
 const activeSnapshot = effectiveActive;
 
 /** 꾸미기 상태 (바뀌면 화면이 다시 그려짐) */
@@ -155,7 +157,7 @@ export function useActiveThemeId() {
 export function useThemes() {
   useCosmetics();
   const active = useActiveThemeId();
-  return FREE_PREVIEW ? { owned: THEMES.map((t) => t.id), active: themeById(active), premium: true } : { owned: state.owned, active: themeById(active), premium: premiumOn };
+  return FREE_PREVIEW ? { owned: THEMES.map((t) => t.id), active: themeById(active), premium: premiumOn } : { owned: state.owned, active: themeById(active), premium: premiumOn };
 }
 
 /** 산 테마를 목록에 넣고 바로 적용 */
@@ -166,7 +168,7 @@ export function addTheme(id: string, apply = true) {
 
 /** 가진 테마로 바꾸기 */
 export function applyTheme(id: string) {
-  if (FREE_PREVIEW ? isTheme(id) : state.owned.includes(id) || (isPremiumTheme(id) && premiumOn)) set({ ...state, active: id });
+  if (isPremiumTheme(id) ? premiumOn : FREE_PREVIEW ? isTheme(id) : state.owned.includes(id)) set({ ...state, active: id });
 }
 
 /** 칭호 받기 (보상) */

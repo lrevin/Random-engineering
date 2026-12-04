@@ -6,7 +6,7 @@ import { Btn, T } from "./ui";
 import { useApp } from "@/lib/app-state";
 import {
   cancelSubscription, getSubscription, monthDay, resumeSubscription, startSubscription, subscriptionMessage,
-  SUB_BONUS_GEARS, SUB_PRICE, type Subscription,
+  SUB_PRICE, type Subscription,
 } from "@/lib/subscription";
 import { radius, useColors } from "@/theme";
 
@@ -28,7 +28,7 @@ export function SubscriptionPanel() {
   };
   const subscribe = () => run(async () => {
     const r = await startSubscription();
-    if (r.result === "success") setNotice({ text: `뽑공 Plus가 시작됐어요! 톱니바퀴 ${SUB_BONUS_GEARS}개를 받았어요.`, ok: true });
+    if (r.result === "success") setNotice({ text: `뽑공 Plus가 시작됐어요!${sub?.bonusGears ? ` 톱니바퀴 ${sub.bonusGears}개를 받았어요.` : ""}`, ok: true });
     else if (r.result === "fail") setNotice({ text: subscriptionMessage(r.code), ok: false });
   });
   const askCancel = () => showDialog({
@@ -67,10 +67,7 @@ export function SubscriptionPanel() {
         </View>
       )}
       {(sub.status === "none" || sub.status === "ended") && (
-        <>
-          <T size={12} color="muted">카드 등록 시 첫 달 요금이 바로 결제되며 매달 자동 결제돼요. 해지 후에도 남은 기간 동안 이용할 수 있어요.</T>
-          <Btn title={sub.available ? `월 ${SUB_PRICE.toLocaleString()}원으로 구독하기` : "결제 준비 중"} variant="accent" size="lg" disabled={!sub.available} loading={busy} onPress={subscribe} />
-        </>
+        <Btn title={sub.available ? `월 ${SUB_PRICE.toLocaleString()}원으로 구독하기` : "결제 준비 중"} variant="accent" size="lg" disabled={!sub.available} loading={busy} onPress={subscribe} />
       )}
       {notice ? <T size={13} color={notice.ok ? "success" : "accent"} weight="semibold" center>{notice.text}</T> : null}
     </View>

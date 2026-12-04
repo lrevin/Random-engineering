@@ -25,7 +25,7 @@ export function PremiumCheckout() {
             <Btn title="취소" size="sm" onPress={() => setAskUpgrade(false)} style={{ flex: 1 }} />
             <Btn title="시험용으로 켜기" variant="accent" size="sm" onPress={async () => {
               const got = await purchasePremium();
-              setBonusNotice(`${got ? `결제 보너스로 톱니바퀴 ${got}개를 받았어요!` : "이번 달 결제 보너스는 이미 받았어요."} 뽑공 Plus 전용 테마 '프리즘 오팔'도 열렸어요.`);
+              setBonusNotice(`${got ? `결제 보너스로 톱니바퀴 ${got}개를 받았어요!` : "결제 보너스는 처음 한 번만 받을 수 있어요."} 뽑공 Plus 전용 테마 '프리즘 오팔'도 열렸어요.`);
               setAskUpgrade(false);
             }} style={{ flex: 1 }} />
           </Row>

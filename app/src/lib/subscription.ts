@@ -7,7 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import { API_URL } from "./api";
 import { mysqlAuth } from "./auth";
 
-/** 월 구독 가격 · 결제마다 주는 톱니바퀴 (서버 subscription-policy.mjs 와 같아야 함) */
+/** 월 구독 가격 · 첫 결제 때 주는 톱니바퀴 (서버 subscription-policy.mjs 와 같아야 함) */
 export const SUB_PRICE = 4900;
 export const SUB_BONUS_GEARS = 300;
 const RETURN_URL = "ppobgong://billing";
@@ -18,6 +18,8 @@ export interface Subscription {
   /** none: 구독 안 함 · active: 매달 결제 · canceled: 해지(기간 끝까지 이용) · past_due: 결제 실패, 다시 시도 중 · ended: 끝남 */
   status: "none" | "active" | "canceled" | "past_due" | "ended";
   amount: number;
+  /** 지금 결제하면 받을 톱니바퀴 (첫 결제 보너스를 이미 받았으면 0) */
+  bonusGears: number;
   premium: boolean;
   currentPeriodEnd: string | null;
   nextChargeAt: string | null;

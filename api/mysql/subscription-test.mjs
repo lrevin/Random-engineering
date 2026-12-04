@@ -62,7 +62,7 @@ test('월 구독: 실제 MySQL', async (t) => {
   });
 
   await t.test('카드 등록 → 첫 달 결제 → 프리미엄 + 톱니바퀴 300', async () => {
-    assert.equal(await premium(a), false);
+    assert.equal(await premium(a), false); assert.equal((await subs.status(a.h)).bonusGears, SUB_BONUS_GEARS);
     const before = await balance(a);
     const { path } = await subs.checkout(a.h);
     const token = new URLSearchParams(path.split('?')[1]).get('t'), page = await subs.page(token);
@@ -92,7 +92,23 @@ test('월 구독: 실제 MySQL', async (t) => {
     assert.equal((await subs.status(a.h)).status, 'ended'); assert.equal(await premium(a), false);
   });
 
-  await t.test('매달 자동결제: 성공하면 한 달 연장 + 톱니바퀴', async () => {
+  await t.test('끝난 뒤 다시 구독해도 톱니바퀴는 안 줌', async () => {
+    const before = await balance(a);
+    assert.deepEqual(await register(a), { ok: true });
+    assert.equal(await premium(a), true); assert.equal(await balance(a), before);
+  });
+
+  await t.test('전용 테마는 프리미엄 동안만: 끝나면 기본 테마로 바뀌고 다시 못 씀', async () => {
+    const op = (itemId) => members.operate(a.h, { requestId: randomUUID(), action: 'equip_cosmetic', payload: { type: 'skin', itemId } });
+    assert.equal((await op('prism')).assets.activeSkin, 'prism');
+    await subs.cancel(a.h);
+    clock = Date.parse((await subs.status(a.h)).currentPeriodEnd) + 1000;
+    const w = await members.wallet(a.h);
+    assert.equal(w.state.premium, false); assert.equal(w.assets.activeSkin, 'classic');
+    await assert.rejects(op('prism'), { code: 'premium_required' });
+  });
+
+  await t.test('매달 자동결제: 성공하면 한 달 연장, 톱니바퀴는 첫 결제 때만', async () => {
     const b = await signup();
     clock = Date.parse('2026-11-18T03:00:00Z');
     await register(b);
@@ -100,7 +116,7 @@ test('월 구독: 실제 MySQL', async (t) => {
     clock = Date.parse('2026-12-18T03:01:00Z');
     await subs.renewDue();
     const s = await subs.status(b.h);
-    assert.equal(s.currentPeriodEnd, '2027-01-18T03:00:00.000Z'); assert.equal(await balance(b), before + SUB_BONUS_GEARS);
+    assert.equal(s.currentPeriodEnd, '2027-01-18T03:00:00.000Z'); assert.equal(await balance(b), before); assert.equal(s.bonusGears, 0);
     await subs.renewDue();
     assert.equal(calls.filter((c) => c[0] === 'charge' && c[1].endsWith('-202612180300-1')).length, 1, '같은 달 두 번 결제 안 함');
   });
