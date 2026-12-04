@@ -209,7 +209,7 @@ export default function Home() {
       {/* 주제 카드 ~ 버튼: 남는 세로 공간을 모두 쓰고, 슬롯머신이 그 안에서 늘고 줄어듦 */}
       <View style={{ flex: 1, minHeight: 0, gap: short ? 8 : 14 }} onLayout={(e) => setDrawBox({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}>
         {/* 뽑기 기계 자리: 기계는 늘 이 칸 안에서만 그려짐 (나중에 기계 외형을 바꿔도 다른 화면 요소를 밀어내지 않게) */}
-        <MachineStage area={{ above, height: above + drawBox.h + padBottom }}>
+        <MachineStage area={{ above, height: above + drawBox.h + padBottom, front: (short ? 8 : 14) - padBottom }}>
         <DrawMachine fill compact={tiny} revealed={!!shown} onWindowHeight={setWinH} spinning={spinning} onPull={draw} pullRef={pullLever} onLand={() => { if (reel) landed(reel.pick); }} disabled={spinning || !pool.length || !!active}>
           {spinning && reel && !ownReveal ? (
             <SlotReel key={reel.key} names={reel.names} onDone={() => landed(reel.pick)} />
@@ -272,7 +272,7 @@ export default function Home() {
                 size={short ? "md" : "lg"}
                 onPress={drawByButton}
                 disabled={spinning || !pool.length || !!active}
-                style={{ flex: 1 }}
+                style={{ flex: 1, ...(stage !== "none" && (spinning || !pool.length || active) ? { opacity: 0.8 } : null) }}
               />
             )}
           </View>
