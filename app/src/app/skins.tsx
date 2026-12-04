@@ -7,6 +7,7 @@ import { ThemePreviewMini } from "@/components/ThemePreview";
 import { ShopFrame } from "@/components/ShopHeader";
 import { Btn, Row, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
+import { FREE_PREVIEW } from "@/lib/free-preview";
 import { addTheme, applyTheme, THEMES, useThemes, type ThemeDef } from "@/lib/skins";
 import { radius, shadow, useColors } from "@/theme";
 import { paletteFor } from "@/themes";
@@ -33,7 +34,7 @@ export default function Skins() {
   };
   const use = async (t: ThemeDef) => {
     if (t.premium && !premium) { showPremiumOnly(); return; }
-    if (mode === "user") { if (!await equipCosmetic("skin", t.id)) return; } else applyTheme(t.id);
+    if (mode === "user" && !FREE_PREVIEW) { if (!await equipCosmetic("skin", t.id)) return; } else applyTheme(t.id);
     setNotice(`${t.name} 테마로 바꿨어요`);
   };
 

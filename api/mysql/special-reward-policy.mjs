@@ -45,12 +45,14 @@ export function bestStudyStreak(studyDates,keptDays=[]){
  for(const d of dates){const t=Date.parse(d+'T00:00:00Z');current=previous!==null&&t-previous===86400000?current+1:1;best=Math.max(best,current);previous=t;}
  return best;
 }
-export function recallDue(lastTouches,now=new Date()){
+export function recallDue(lastTouches,now=new Date(),limit=5){
  const today=Date.parse(questDateKey(now)+'T00:00:00Z');
  return lastTouches.map(x=>({...x,last:new Date(x.last)}))
   .filter(x=>Number.isFinite(x.last.getTime())&&today-Date.parse(questDateKey(x.last)+'T00:00:00Z')>=2*86400000)
-  .sort((a,b)=>a.last-b.last||a.topicId.localeCompare(b.topicId)).slice(0,5);
+  .sort((a,b)=>a.last-b.last||a.topicId.localeCompare(b.topicId)).slice(0,limit);
 }
+// 복습 보상: 하루 첫 주제 5, 셋째·넷째 주제 3씩. 다섯째부터는 없음. 앱 src/lib/recall.ts와 같아야 한다.
+export const recallRewards=(day,topics)=>[[`recall:${day}`,1,5],[`recall:${day}:3`,3,3],[`recall:${day}:4`,4,3]].filter(([,need])=>topics>=need).map(([key,,gears])=>({key,gears}));
 export function selectDailyTopic(uid,date,topicIds){
  if(!topicIds.length)return null;
  let h=2166136261;for(const ch of `daily:${uid}:${date}`)h=Math.imul(h^ch.charCodeAt(0),16777619);

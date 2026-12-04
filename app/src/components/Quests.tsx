@@ -1,15 +1,14 @@
 import {useRewardStatus} from "@/lib/useRewardStatus";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useApp } from "@/lib/app-state";
 import { sfx } from "@/lib/sfx";
 import { readExamStore } from "@/lib/exam";
-import { useMilestones } from "./Milestones";
 import { ATTENDANCE, NO_EXTRA, PERIODS, questKey, questsFor, type Period, type Quest, type QuestExtra } from "@/lib/quests";
 import { readDone } from "@/lib/review";
 import { questDateKey } from "@/lib/quest-time";
-import { radius, raised, shadow, useColors } from "@/theme";
+import { radius, raised, useColors } from "@/theme";
 import { Icon } from "./Icon";
 import { T, tap } from "./ui";
 
@@ -69,80 +68,40 @@ export function ProgressBar({ value, goal, color, height = 14, unit = "" }: { va
   );
 }
 
-/** 퀘스트 한 줄: 그림 + 이름 + 진행 막대 + 보상(받기 버튼) */
-export function QuestRow({ q, claimed, onClaim, last, locked }: { q: Quest; claimed: boolean; onClaim: () => void; last?: boolean; locked?: boolean }) {
+/** 퀘스트 한 줄: 그림 + 이름 · 보상 + 얇은 진행 막대 (다 하면 받기 버튼) */
+export function QuestRow({ q, claimed, onClaim, first, locked, color }: { q: Quest; claimed: boolean; onClaim: () => void; first?: boolean; locked?: boolean; color: string }) {
   const c = useColors();
+  const can = q.done && !claimed && !locked;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.line }}>
-      <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: c.chip, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={q.icon} size={30} color={c.success} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
+      <View style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: color + "26", alignItems: "center", justifyContent: "center" }}>
+        <Icon name={q.icon} size={26} color={color} />
       </View>
-      <View style={{ flex: 1, gap: 7 }}>
-        <T size={16} weight="bold">{q.title}</T>
-        <ProgressBar value={q.value} goal={q.goal} unit={q.unit} color={q.done ? c.success : c.gold} />
-      </View>
-      {claimed ? (
-        <View style={{ width: 64, alignItems: "center", gap: 2 }}>
-          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.success, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="check" size={16} color="#ffffff" />
+      <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <T size={15} weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} color={claimed ? "muted" : "ink"} style={{ flex: 1 }}>{q.title}</T>
+          {claimed ? <Icon name="check" size={18} color={c.success} /> : !can && (
+            <>
+              {locked && <Icon name="lock" size={14} color={c.muted} />}
+              <Icon name="gear" size={17} />
+              <T size={14} weight="bold">+{q.reward}</T>
+            </>
+          )}
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.chip, overflow: "hidden" }}>
+            <View style={{ width: `${Math.round(Math.min(1, q.value / q.goal) * 100)}%`, height: "100%", borderRadius: 3, backgroundColor: color }} />
           </View>
-          <T size={11} color="muted">받음</T>
+          <T size={12} color="muted">{Math.min(q.value, q.goal).toLocaleString()} / {q.goal.toLocaleString()}{q.unit}</T>
         </View>
-      ) : q.done && !locked ? (
-        <Pressable
-          onPress={() => { tap(); onClaim(); }}
-          accessibilityRole="button"
-          accessibilityLabel={`보상 톱니바퀴 ${q.reward}개 받기`}
-          style={({ pressed }) => ({
-            width: 64, paddingVertical: 8, borderRadius: radius.md, alignItems: "center", gap: 2,
-            backgroundColor: c.accent, ...raised(c.accentDeep, pressed), ...(!pressed ? shadow(c, 1) : null),
-          })}
-        >
-          <Icon name="gear" size={20} />
-          <T size={13} weight="bold" style={{ color: "#ffffff" }}>받기</T>
+      </View>
+      {can && (
+        <Pressable onPress={() => { tap(); onClaim(); }} accessibilityRole="button" accessibilityLabel={`${q.title}, 보상 톱니바퀴 ${q.reward}개 받기`}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.sm, backgroundColor: c.accent, ...raised(c.accentDeep, pressed, 3) })}>
+          <Icon name="gear" size={17} />
+          <T size={14} weight="bold" color="accentInk">+{q.reward} 받기</T>
         </Pressable>
-      ) : (
-        <View style={{ width: 64, alignItems: "center", gap: 2 }}>
-          <Icon name={locked ? "lock" : "gear"} size={24} color={locked ? c.muted : undefined} />
-          <T size={13} weight="bold" color="ink2">+{q.reward}</T>
-        </View>
       )}
     </View>
-  );
-}
-
-/** 홈에 놓는 한 줄 요약 (오늘 진행칸 + 일일·주간·이달 받을 보상 합). 누르면 퀘스트 화면 */
-export function QuestSummary() {
-  const c = useColors();
-  const d = useQuests("day");
-  const w = useQuests("week");
-  const m = useQuests("month");
-  const p = useQuests("premium");
-  const ms = useMilestones();
-  const ready = d.ready + w.ready + m.ready + p.ready + ms.ready;
-  return (
-    <Pressable
-      onPress={() => { tap(); router.push("/quests"); }}
-      accessibilityRole="button"
-      accessibilityLabel={`오늘의 퀘스트 ${d.doneCount}/${d.quests.length} 완료${ready ? `, 받을 보상 ${ready}개` : ""}`}
-      style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 14,
-        borderRadius: radius.md, borderWidth: 1, borderColor: ready ? c.accent : c.line, backgroundColor: c.paper,
-        ...raised(ready ? c.accentDeep : c.paperEdge, pressed, 3), ...(!pressed ? shadow(c, 1) : null),
-      })}
-    >
-      <Icon name={d.allDone && d.bonusClaimed ? "chest-open" : "chest"} size={34} />
-      <View style={{ flex: 1, gap: 5 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <T size={14} weight="bold">퀘스트</T>
-          <T size={12} weight="semibold" color={ready ? "accent" : "muted"}>{ready ? `받을 보상 ${ready}개 ›` : d.allDone ? "오늘 퀘스트 완료!" : `오늘 ${d.doneCount} / ${d.quests.length} 완료 ›`}</T>
-        </View>
-        <View style={{ flexDirection: "row", gap: 4 }}>
-          {d.quests.map((q) => (
-            <View key={q.id} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: q.done ? c.success : c.chip }} />
-          ))}
-        </View>
-      </View>
-    </Pressable>
   );
 }

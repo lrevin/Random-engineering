@@ -1,3 +1,4 @@
+import { FREE_PREVIEW } from "./free-preview";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LOCAL_KEYS } from "./local-data";
 import { useSyncExternalStore } from "react";
@@ -114,7 +115,7 @@ function load() {
       const owned = ["classic", ...arr(s.owned)].filter((id, i, xs) => isTheme(id) && xs.indexOf(id) === i);
       set({
         owned,
-        active: owned.includes(s.active ?? "") ? (s.active as string) : "classic",
+        active: (FREE_PREVIEW ? isTheme(s.active) : owned.includes(s.active ?? "")) ? (s.active as string) : "classic",
         titles: arr(s.titles).filter((id) => !!titleById(id)),
         title: titleById(s.title) ? (s.title as string) : null,
         milestones: arr(s.milestones).filter((n) => typeof n === "number"),
@@ -137,7 +138,7 @@ export function setThemePremium(on: boolean) {
   listeners.forEach((f) => f());
 }
 /** 실제로 보여 줄 테마 (쓰던 프리미엄 전용 테마는 프리미엄일 때만) */
-const effectiveActive = () => (isPremiumTheme(state.active) && !premiumOn ? "classic" : state.active);
+const effectiveActive = () => (isPremiumTheme(state.active) && !premiumOn && !FREE_PREVIEW ? "classic" : state.active);
 const activeSnapshot = effectiveActive;
 
 /** 꾸미기 상태 (바뀌면 화면이 다시 그려짐) */
@@ -154,7 +155,7 @@ export function useActiveThemeId() {
 export function useThemes() {
   useCosmetics();
   const active = useActiveThemeId();
-  return { owned: state.owned, active: themeById(active), premium: premiumOn };
+  return FREE_PREVIEW ? { owned: THEMES.map((t) => t.id), active: themeById(active), premium: true } : { owned: state.owned, active: themeById(active), premium: premiumOn };
 }
 
 /** 산 테마를 목록에 넣고 바로 적용 */
@@ -165,7 +166,7 @@ export function addTheme(id: string, apply = true) {
 
 /** 가진 테마로 바꾸기 */
 export function applyTheme(id: string) {
-  if (state.owned.includes(id) || (isPremiumTheme(id) && premiumOn)) set({ ...state, active: id });
+  if (FREE_PREVIEW ? isTheme(id) : state.owned.includes(id) || (isPremiumTheme(id) && premiumOn)) set({ ...state, active: id });
 }
 
 /** 칭호 받기 (보상) */
@@ -184,7 +185,7 @@ export function applyServerCosmetics(a: { ownedSkins: string[]; ownedTitles: str
   loaded = true;
   const owned = ["classic", ...a.ownedSkins].filter((id, i, xs) => isTheme(id) && xs.indexOf(id) === i);
   applyServerLooks(a.ownedSkins); // 같은 칸에 들어 있는 유료 프로필 그림
-  set({ owned, active: owned.includes(a.activeSkin) ? a.activeSkin : "classic", titles: a.ownedTitles, title: a.activeTitle, milestones: [] }, false);
+  set({ owned, active: FREE_PREVIEW ? state.active : owned.includes(a.activeSkin) ? a.activeSkin : "classic", titles: a.ownedTitles, title: a.activeTitle, milestones: [] }, false);
 }
 
 /** 개발·시연용: 모든 테마와 칭호를 가진 상태로 (쓰는 테마·칭호는 그대로) */

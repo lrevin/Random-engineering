@@ -217,6 +217,9 @@ adb reverse tcp:8788 tcp:8788                    # 안드로이드 에뮬레이�
 
 - `action: spend`, `payload: {product}`: `exam_ticket`, `xp_boost`, `skin:<테마 id>`(sunset · aurora · honey · midnight · matcha · obsidian, 프리미엄 전용 prism은 팔지 않음). 칭호는 팔지 않음(보상 전용). 기존 `study_extend`도 유지.
 - 테마는 예전 슬롯머신 스킨 칸(`member_cosmetics.item_type='skin'`)에 저장한다. 기본 테마는 `classic`.
+- 아이템: `spend`의 product로 `review_ticket`(변형 문제권 30, 최대 5) · `hint`(힌트권 20, 최대 10) · `battle_shield`(배틀 보험 40, 최대 3). 개수는 지갑 state의 `reviewTickets` · `hints` · `battleShields`.
+- `action: use_hint`, `payload: {}`: 힌트권 1개 사용. 없으면 no_hint.
+- 변형 문제권은 `purpose: review` 시작 때(프리미엄 제외, 풀 오답이 있을 때만) 1개, 배틀 보험은 끝까지 푼 배틀에서 졌을 때 1개를 서버가 쓴다. 보험을 쓰면 `outcome.shielded: true`, 진 사람 경험치 변화 0.
 - `action: equip_cosmetic`, `payload: {type: skin 또는 title, itemId}`. title의 itemId만 NULL 허용.
 - `action: exam_start`, `payload: {startId, certId}`. 앱은 startId를 requestId로 재사용. 서버가 무료 횟수·프리미엄·구매권을 판정한다.
 - 추가 오류: inventory_full / already_owned / not_owned / not_in_season / premium_unlimited / exam_ticket_required / exam_already_started / unknown_certificate. 인증·잔액·요청 충돌은 기존 오류 유지.

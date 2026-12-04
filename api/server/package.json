@@ -28,6 +28,7 @@
     "admin:grant": "node --env-file-if-exists=.env ../mysql/admin-grant.mjs",
     "admin:recall": "node --env-file-if-exists=.env ../mysql/admin-recall.mjs",
     "purchases:test": "node --env-file-if-exists=.env --test ../mysql/purchase-test.mjs",
+    "items:test": "node --env-file-if-exists=.env --test ../mysql/items-test.mjs",
     "security:test": "node --env-file-if-exists=.env --test ../mysql/security-integration-test.mjs",
     "ai:import": "node --env-file-if-exists=.env ../mysql/import-ai-quizzes.mjs",
     "llm:test": "node --env-file-if-exists=.env --test ../mysql/llm-integration-test.mjs",

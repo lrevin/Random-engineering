@@ -1,5 +1,4 @@
 import * as Crypto from "expo-crypto";
-import { showPremiumOnly } from "@/components/PremiumNotice";
 import { mysqlAuth, authErrorMessage } from "@/lib/auth";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -205,7 +204,7 @@ export default function Exam() {
           </>
         )}
 
-        {wrong.length > 0 && <Btn title={premium ? "틀린 문제 변형해서 다시 풀기" : "틀린 문제 다시 풀기 (프리미엄)"} variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => (premium ? router.push("/review?source=exam") : showPremiumOnly())} />}
+        {wrong.length > 0 && <Btn title="틀린 문제 변형해서 다시 풀기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/review?source=exam")} />}
         <Btn title="모의고사 목록으로" variant="primary" size="lg" onPress={() => { setPaper(null); setResult(null); }} />
         <Btn title="닫기" variant="ghost" onPress={() => router.back()} />
       </Screen>

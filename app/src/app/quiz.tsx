@@ -12,6 +12,7 @@ import { useApp } from "@/lib/app-state";
 import { confirmQuit } from "@/lib/confirm";
 import { loadQuiz, loadOfflineQuiz, type QuizQuestion } from "@/lib/quiz";
 import { boostActive } from "@/lib/booster";
+import { changeGuestItem, useItems } from "@/lib/items";
 import { calcRp, domainMastery, userLevel } from "@/lib/rank";
 import { sfx } from "@/lib/sfx";
 import { calcStreak } from "@/lib/stats";
@@ -29,7 +30,9 @@ export default function Quiz() {
 }
 
 function QuizInner() {
-  const { mode, active, setActive, records, addRecord, xp, keptDays } = useApp();
+  const { mode, active, setActive, records, addRecord, xp, keptDays, spendHint, walletBusy, walletNotice } = useApp();
+  const hints = useItems()?.hint ?? 0;
+  const [hintFailed, setHintFailed] = useState(false);
   const c = useColors();
   const a = active!;
   const topic = topicById(a.topicId);
@@ -177,8 +180,20 @@ function QuizInner() {
     } finally {savingRef.current=false;setSaving(false);}
   };
 
+  /** 힌트권 1개로 이 문제의 틀린 보기 2개를 지움 (앱을 껐다 켜도 남게 진행 상태에 저장) */
+  const askHint = async () => {
+    if (q.type !== "mc" || quiz.hidden?.[idx]) return;
+    setHintFailed(false);
+    if (mode === "user") { if (!await spendHint()) { setHintFailed(true); return; } }
+    else changeGuestItem("hint", -1);
+    const wrong = q.choices.map((_, i) => i).filter((i) => i !== q.answer);
+    wrong.splice(Math.floor(Math.random() * wrong.length), 1);
+    setActive((x) => (x?.quiz ? { ...x, quiz: { ...x.quiz, hidden: { ...x.quiz.hidden, [idx]: wrong } } } : x));
+  };
+
   return <QuestionView
     key={idx}
+    hint={{ count: hints, hidden: quiz.hidden?.[idx], busy: walletBusy, notice: hintFailed ? walletNotice : "", onUse: () => { void askHint(); } }}
     q={q}
     index={idx}
     count={quiz.questions.length}
@@ -194,10 +209,12 @@ function QuizInner() {
   />;
 }
 
-export function QuestionView({ q, index, count, topicName, badges, saving, onQuit, onNext }: {
+export function QuestionView({ q, index, count, topicName, badges, saving, onQuit, onNext, hint }: {
   q: QuizQuestion; index: number; count: number; topicName: string;
   badges: ReactNode; saving: boolean;
   onQuit: () => void; onNext: (answer: number | boolean) => void;
+  /** 힌트권 (공부 퀴즈에서만): 남은 개수 · 이 문제에서 지운 보기 */
+  hint?: { count: number; hidden?: number[]; busy: boolean; notice: string; onUse: () => void };
 }) {
   const c = useColors();
   const [picked, setPicked] = useState<number | boolean | null>(null);
@@ -244,20 +261,26 @@ export function QuestionView({ q, index, count, topicName, badges, saving, onQui
         </View>
         <T size={21} weight="bold" style={{ lineHeight: 31 }}>{q.q}</T>
 
+        {hint && q.type === "mc" && (hint.hidden || hint.count > 0) ? (
+          <Btn title={`힌트 ${hint.count}`} size="sm" icon={<Icon name="bulb" size={20} />} loading={hint.busy} disabled={answered || !!hint.hidden} onPress={hint.onUse} style={{ alignSelf: "flex-end" }} />
+        ) : null}
+        {hint?.notice ? <T size={13} color="accent">{hint.notice}</T> : null}
+
         {q.type === "mc" ? (
           <View style={{ gap: 10 }}>
             {q.choices.map((ch, i) => (
               <Pressable
                 key={i}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: picked === i, disabled: answered }}
+                disabled={!!hint?.hidden?.includes(i)}
+                accessibilityState={{ selected: picked === i, disabled: answered || !!hint?.hidden?.includes(i) }}
                 onPress={() => { tap(); choose(i); }}
                 style={({ pressed }) => {
                   const { edge, ...o } = optionStyle(picked === i, i === q.answer);
                   const down = pressed && !answered;
                   return {
                     flexDirection: "row", gap: 12, alignItems: "center", padding: 16, borderRadius: radius.lg,
-                    borderWidth: 2, ...o, ...raised(edge, down, 5), ...(!down ? shadow(c, 1) : null),
+                    borderWidth: 2, ...o, ...raised(edge, down, 5), ...(!down ? shadow(c, 1) : null), ...(hint?.hidden?.includes(i) ? { opacity: 0.3 } : null),
                   };
                 }}
               >

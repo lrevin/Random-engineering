@@ -8,7 +8,9 @@ import { BATTLE_TICKET_COST, FREE_BATTLE_TICKETS, FREEZE_COST, MAX_BOUGHT_TICKET
 import { AD_DAILY_LIMIT, AD_REWARD } from "./ads";
 import { clearAllLocalData, LOCAL_KEYS } from "./local-data";
 import { resetBoost, applyServerBoost } from "./booster";
+import { applyServerItems, resetItems } from "./items";
 import { resetSkins, applyServerCosmetics } from "./skins";
+import { applyServerMachines, resetMachines } from "./machines";
 import { dateKey } from "./stats";
 import { cancelAllNotifications, rescheduleReminders } from "./notify";
 import { unregisterPush } from "./social";
@@ -79,6 +81,8 @@ interface AppStateValue {
   memberAssets: MemberAssets | null;
   walletBusy:boolean;
   purchaseItem(product:string):Promise<boolean>;
+  /** 회원 힌트권 1개 쓰기 */
+  spendHint():Promise<boolean>;
   equipCosmetic(type:'skin'|'title',itemId:string|null):Promise<boolean>;
   startMemberExam(startId:string,certId:string):Promise<boolean>;
   /** 경험치 합계 = 공부 기록에서 얻은 경험치 + 배틀로 얻고 잃은 경험치 */
@@ -231,7 +235,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const revision=value.revision??"0";
     if(BigInt(revision)<BigInt(walletRevision.current))return;
     walletRevision.current=revision;
-    if(value.assets){setMemberAssets(value.assets);applyServerCosmetics(value.assets);applyServerBoost(value.assets.boostUntil);}
+    if(value.assets){setMemberAssets(value.assets);applyServerCosmetics(value.assets);applyServerMachines(value.assets.ownedSkins);applyServerBoost(value.assets.boostUntil);}
+    applyServerItems(value.state);
     gearsRef.current=value.balance; setGears(value.balance); writeJSON(K.gears,value.balance);
     freezesRef.current=value.state.freezes; setFreezes(value.state.freezes); writeJSON(K.freezes,value.state.freezes);
     const t={n:value.state.freeTickets,bought:value.state.boughtTickets,month:value.state.month};
@@ -263,7 +268,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {const value=await mysqlAuth.walletOperation(request.id,action,payload);if(ownerRef.current!==owner)return false;applyWallet(value);await AsyncStorage.removeItem(key);setWalletNotice("");return true;}
       catch(e){if(e instanceof AuthApiError&&e.status>=400&&e.status<500)await AsyncStorage.removeItem(key);throw e;}
     }).catch((e:unknown)=>{
-      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 모의고사를 무제한 이용할 수 있어요.',premium_required:'뽑공 프리미엄 전용이에요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.',no_premium_ticket:'사용할 프리미엄 티켓이 없어요.',no_freeze:'보호권이 없어요.',already_studied:'오늘은 이미 공부했어요.',already_kept:'오늘은 이미 보호권으로 지켰어요.',streak_gap:'빠진 날부터 먼저 지켜야 해요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
+      if(ownerRef.current===owner){const code=e instanceof AuthApiError?e.code:'';setWalletNotice(({inventory_full:'최대 보유량 또는 부스터 시간을 초과해요.',already_owned:'이미 소유한 상품이에요.',not_owned:'소유한 상품만 사용할 수 있어요.',not_in_season:'현재 판매 기간이 아니에요.',premium_unlimited:'프리미엄은 무제한으로 이용할 수 있어요.',no_hint:'힌트권이 없어요.',premium_required:'뽑공 프리미엄 전용이에요.',exam_ticket_required:'모의고사 이용권이 필요해요.',insufficient_balance:'톱니바퀴가 부족해요.',verification_required:'서버의 광고·결제 확인을 준비하고 있어요.',product_not_available:'이 상품의 계정 저장을 준비하고 있어요.',operation_not_available:'이 기능의 서버 연결을 준비하고 있어요.',quest_not_complete:'서버에 저장된 학습 기록으로 보상 조건을 확인하지 못했어요.',already_claimed:'이미 받은 보상이에요.',no_premium_ticket:'사용할 프리미엄 티켓이 없어요.',no_freeze:'보호권이 없어요.',already_studied:'오늘은 이미 공부했어요.',already_kept:'오늘은 이미 보호권으로 지켰어요.',streak_gap:'빠진 날부터 먼저 지켜야 해요.'} as Record<string,string>)[code]??'서버에 연결하지 못했어요. 다시 시도해 주세요.');}return false;
     });walletQueue.current=run;return run;
   }, [applyWallet]);
   const assetOperation=useCallback(async(action:string,payload:Record<string,unknown>)=>{
@@ -272,6 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try{return await remoteWallet(action,payload);}finally{purchaseBusy.current=false;setWalletBusy(false);}
   },[remoteWallet]);
   const purchaseItem=useCallback((product:string)=>assetOperation('spend',{product}),[assetOperation]);
+  const spendHint=useCallback(()=>assetOperation('use_hint',{}),[assetOperation]);
   const equipCosmetic=useCallback((type:'skin'|'title',itemId:string|null)=>assetOperation('equip_cosmetic',{type,itemId}),[assetOperation]);
   const startMemberExam=useCallback((startId:string,certId:string)=>assetOperation('exam_start',{startId,certId}),[assetOperation]);
   useLayoutEffect(() => {
@@ -313,7 +319,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.multiRemove(Object.values(K)).catch(() => {});
     await clearAllLocalData();
     resetSkins();
+    resetMachines();
     resetBoost();
+    resetItems();
     await cancelAllNotifications().catch(() => {});
     setPrefs(DEFAULT_PREFS);
     setOnboarded(false);
@@ -402,7 +410,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const owner = await readJSON<string | null>(K.account, null);
     const previousMode = await readJSON<Mode>(K.mode, "none");
     if (owner !== s.user.id) {
-      setMemberAssets(null);applyServerCosmetics({ownedSkins:["classic"],ownedTitles:[],activeSkin:"classic",activeTitle:null});applyServerBoost(null);
+      setMemberAssets(null);applyServerCosmetics({ownedSkins:["classic"],ownedTitles:[],activeSkin:"classic",activeTitle:null});applyServerMachines([]);applyServerBoost(null);
       await archiveApiAccount();
       const saved = await readJSON<{ extras?: [string,string|null][]; prefs: Prefs; records: StudyRecord[]; active: ActiveSession | null; gears: number; onboarded: boolean } | null>(`pg.mysql.local.${s.user.id}`, null);
       if (owner || previousMode === "user" || saved) await clearLocal();
@@ -892,11 +900,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppStateValue>(() => ({
     ready, mode, email: apiSession?.user.email ?? null, serverEnabled: true,
-    catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
+    catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
     xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, battleTickets: premium ? Infinity : (mode === "user" ? tickets : refillTickets(tickets)).n + ((mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0), freeTickets: (mode === "user" ? tickets : refillTickets(tickets)).n, boughtTickets: (mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViewsToday: adViews.day === dateKey(new Date()) ? adViews.n : 0, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord,
-  }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, equipCosmetic, startMemberExam,
+  }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
     xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, tickets, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViews, grantAdReward,
     startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord]);

@@ -11,9 +11,14 @@ import type { StudyRecord } from "./types";
  * 간격은 2일로 고정 (주제를 마지막으로 본 날로부터 2일 뒤에 다시 복습 대상이 됨).
  */
 export const RECALL_DAYS = 2;
-/** 한 번에 복습하는 주제 수 · 주제마다 문제 수 */
-export const RECALL_TOPICS = 5;
+/** 주제마다 문제 수 */
 export const RECALL_PER_TOPIC = 3;
+/** 복습 보상 (하루 기준): 첫 주제 5, 셋째 · 넷째 주제 3씩, 다섯째부터는 없음. 서버 api/mysql/special-reward-policy.mjs와 같아야 함 */
+export const recallRewards = (day: string) => [
+  { key: `recall:${day}`, need: 1, gears: 5, label: "첫 번째 복습 보상" },
+  { key: `recall:${day}:3`, need: 3, gears: 3, label: "세 번째 복습 보상" },
+  { key: `recall:${day}:4`, need: 4, gears: 3, label: "네 번째 복습 보상" },
+];
 
 const KEY = LOCAL_KEYS.recall.key;
 /** 주제 id → 마지막으로 복습한 시각 */
@@ -71,8 +76,11 @@ export function dueTopics(records: StudyRecord[], log: RecallLog, on = new Date(
 
 /** 이번 복습 묶음: 주제마다 RECALL_PER_TOPIC문제 (문제 은행 → 없으면 연습 문제) */
 export async function buildRecall(items: RecallItem[]): Promise<ExamItem[]> {
-  const parts = await Promise.all(items.slice(0, RECALL_TOPICS).map((x) => examQuestions([x.topic], RECALL_PER_TOPIC)));
+  const parts = await Promise.all(items.map((x) => examQuestions([x.topic], RECALL_PER_TOPIC)));
   return parts.flat();
 }
+
+/** 오늘 복습한 주제 수 */
+export const recalledToday = (log: RecallLog) => Object.values(log).filter((at) => dateKey(new Date(at)) === todayKey()).length;
 
 export const todayKey = () => dateKey(new Date());

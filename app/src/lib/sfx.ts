@@ -14,6 +14,10 @@ const FILES = {
   /** 릴 회전 한 판 (2.3초 감속 + 철컥): 슬롯 애니메이션과 같은 곡선으로 만든 소리 */
   slot_spin: require("../../assets/sfx/slot_spin.wav"),
   slot_win: require("../../assets/sfx/slot_win.wav"),
+  /** 그림 뽑기 기계 한 판 (3.15초 연출과 같은 시간표: 손잡이 드르륵 · 안에서 달그락 · 배출 · 열림 · 반짝). 다시 만들기: python scripts/make_machine_sfx.py app/assets/sfx */
+  mc_kuji: require("../../assets/sfx/mc_kuji.wav"),
+  mc_capsule: require("../../assets/sfx/mc_capsule.wav"),
+  mc_candy: require("../../assets/sfx/mc_candy.wav"),
   match: require("../../assets/sfx/match.wav"),
   count: require("../../assets/sfx/count.wav"),
   go: require("../../assets/sfx/go.wav"),
@@ -71,7 +75,7 @@ export async function initSfx() {
   ready = true;
   try { enabled = (await AsyncStorage.getItem(KEY)) !== "off"; } catch { /* 기본 켬 */ }
   try { await setAudioModeAsync({ playsInSilentMode: false, interruptionMode: "mixWithOthers" }); } catch { /* 기본 모드 */ }
-  for (const n of ["lever", "slot_spin", "slot_win", "correct", "wrong", "coin_spill", ...COIN_STEPS, "coin_done"] as SfxName[]) { try { player(n); } catch { /* 나중에 */ } }
+  for (const n of ["lever", "slot_spin", "slot_win", "mc_kuji", "mc_capsule", "mc_candy", "correct", "wrong", "coin_spill", ...COIN_STEPS, "coin_done"] as SfxName[]) { try { player(n); } catch { /* 나중에 */ } }
 }
 
 export function sfx(name: SfxName, volume = 1) {

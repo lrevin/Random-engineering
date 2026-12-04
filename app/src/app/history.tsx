@@ -1,5 +1,4 @@
 import { showDialog } from "@/components/Dialog";
-import { showPremiumOnly } from "@/components/PremiumNotice";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -15,7 +14,7 @@ import { SectionTitle, StatGrid, StatTile } from "@/components/StatTile";
 import { WeeklyReport } from "@/components/WeeklyReport";
 
 export default function History() {
-  const { records, mode, xp, keptDays, refreshRecords, premium } = useApp();
+  const { records, mode, xp, keptDays, refreshRecords } = useApp();
   const c = useColors();
   const [syncing,setSyncing]=useState(false);
 
@@ -71,7 +70,7 @@ export default function History() {
         </Card>
       </Pressable>
 
-      <Pressable onPress={() => (premium ? router.push("/review") : showPremiumOnly())} accessibilityRole="button">
+      <Pressable onPress={() => router.push("/review")} accessibilityRole="button">
         <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Icon name="target" size={34} />
           <View style={{ flex: 1 }}>

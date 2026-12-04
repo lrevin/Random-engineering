@@ -8,11 +8,12 @@ import { Icon } from "@/components/Icon";
 import { Avatar } from "@/components/ProfileLook";
 import { Btn, Card, FONT, Screen, T, tap } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
+import { challengeLeftMs } from "@/lib/challenge-wait";
 import { useProfileLook } from "@/lib/profile-look";
 import { userLevel } from "@/lib/rank";
 import { weekStart, weekXp } from "@/lib/report";
 import {
-  getFriendInfo, getFriends, getInbox, removeFriend, requestFriend, respondChallenge, respondFriend, socialEnabled, socialMessage,
+  getFriendInfo, getFriends, getInbox, removeFriend, requestFriend, respondFriend, socialEnabled, socialMessage,
   type Challenge, type Friend, type FriendsState,
 } from "@/lib/social";
 import { radius, shadow, useColors } from "@/theme";
@@ -54,7 +55,7 @@ export default function Friends() {
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
-  const [challenges, setChallenges] = useState<{ incoming: Challenge[]; outgoing: Challenge[] }>({ incoming: [], outgoing: [] });
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [now, setNow] = useState(() => Date.now());
   /** 친구별 이번 주 XP (순위 탭을 열 때 받아 옴) */
   const [weekly, setWeekly] = useState<Record<string, number>>({});
@@ -62,7 +63,7 @@ export default function Friends() {
   const refresh = useCallback(() => {
     if (!socialEnabled) return;
     getFriends().then((s) => { setState(s); setOffline(false); }).catch(() => setOffline(true));
-    getInbox().then((i) => setChallenges({ incoming: i.incoming ?? [], outgoing: i.outgoing ?? [] })).catch(() => {});
+    getInbox().then((i) => setChallenges(i.incoming ?? [])).catch(() => {});
   }, []);
 
   // 이 탭을 보는 동안 5초마다 새로고침 (접속 중 표시 · 새 친구 신청)
@@ -87,7 +88,7 @@ export default function Friends() {
   const openInfo = (f: Friend) => { tap(); router.push({ pathname: "/friend", params: { uid: f.uid } }); };
   const battle = (f: Friend) => { tap(); confirmChallenge(f, refresh); };
   const left = (ch: Challenge) => {
-    const sec = Math.max(0, Math.round((Date.parse(ch.expiresAt) - now) / 1000));
+    const sec = Math.max(0, Math.round(challengeLeftMs(ch, now) / 1000));
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   };
 
@@ -186,8 +187,8 @@ export default function Friends() {
           {offline && <T size={13} color="accent">서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.</T>}
           {notice && !adding && <T size={13} color={notice.ok ? "success" : "accent"}>{notice.text}</T>}
 
-          {/* 1:1 배틀 신청 (받은 것 · 보낸 것) */}
-          {challenges.incoming.map((ch) => (
+          {/* 받은 1:1 배틀 신청 */}
+          {challenges.map((ch) => (
             <Card key={ch.id} accent style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <Icon name="swords" size={28} color={c.accent} />
               <View style={{ flex: 1 }}>
@@ -195,16 +196,6 @@ export default function Friends() {
                 <T size={12} color="muted">{left(ch)} 안에 수락하면 바로 시작</T>
               </View>
               <Btn title="보기" size="sm" variant="accent" onPress={() => askChallenge(ch, refresh)} />
-            </Card>
-          ))}
-          {challenges.outgoing.map((ch) => (
-            <Card key={ch.id} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Icon name="clock" size={26} color={c.ink2} />
-              <View style={{ flex: 1 }}>
-                <T size={15} weight="bold" numberOfLines={2}>{ch.friend.nickname}님에게 배틀 신청 중</T>
-                <T size={12} color="muted">수락을 기다려요 · {left(ch)} 남음</T>
-              </View>
-              <Btn title="취소" size="sm" variant="ghost" onPress={() => respondChallenge(ch.id, "cancel").then(refresh).catch((e) => setNotice({ text: socialMessage(e), ok: false }))} />
             </Card>
           ))}
 
