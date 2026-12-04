@@ -47,7 +47,7 @@ export default function Skins() {
     const action = on ? null
       : has ? <Btn title="사용" size="sm" variant="primary" onPress={() => use(t)} />
       : t.boss ? <Btn title="보스전" size="sm" variant="primary" icon={<Icon name="swords" size={16} />} onPress={() => router.push("/boss")} />
-      : t.premium ? <Btn title="프리미엄" size="sm" variant="premium" icon={<Icon name="crown" size={16} />} onPress={() => router.push("/shop")} />
+      : t.premium ? <Btn title="뽑공 Plus" size="sm" variant="premium" icon={<Icon name="crown" size={16} />} onPress={() => router.push("/shop")} />
       : <Btn title={`${t.price}`} size="sm" variant="accent" icon={<Icon name="gear" size={16} />} onPress={() => buy(t)} disabled={short} />;
     const body = (
       <View style={{

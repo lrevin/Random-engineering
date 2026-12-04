@@ -163,9 +163,9 @@ function GuestReview({examOnly=false}:{examOnly?:boolean}) {
       ) : (
         <Card style={{ gap: 10, borderColor: c.gold, backgroundColor: c.goldSoft }}>
           <Row gap={8} style={{ flexWrap: "nowrap" }}><Icon name="lock" size={22} color={c.ink} /><T size={16} weight="bold">변형 문제권이 필요해요</T></Row>
-          <T size={14} color="ink2">변형 문제권 1개로 한 번 풀 수 있고, 프리미엄은 무제한이에요.</T>
+          <T size={14} color="ink2">변형 문제권 1개로 한 번 풀 수 있고, 뽑공 Plus는 무제한이에요.</T>
           <Btn title="변형 문제권 사기" onPress={() => router.push("/items")} />
-          <Btn title="프리미엄 알아보기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/premium")} />
+          <Btn title="뽑공 Plus 알아보기" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/premium")} />
         </Card>
       )}
       {notice ? <T color="accent" center>{notice}</T> : null}

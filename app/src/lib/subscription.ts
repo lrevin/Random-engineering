@@ -47,7 +47,7 @@ export async function startSubscription(): Promise<{ result: "success" | "cancel
 export function subscriptionMessage(code?: string) {
   return ({
     billing_unavailable: "결제를 준비하고 있어요. 잠시 후 다시 시도해 주세요.",
-    already_subscribed: "이미 프리미엄을 구독하고 있어요.",
+    already_subscribed: "이미 뽑공 Plus를 구독하고 있어요.",
     subscription_canceled: "해지한 구독의 기간이 남아 있어요. '해지 취소'를 눌러 주세요.",
     billing_expired: "결제 시간이 지났어요. 다시 시도해 주세요.",
     PAYMENT_PENDING: "결제를 확인하고 있어요. 잠시 후 다시 열어 주세요.",

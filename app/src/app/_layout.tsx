@@ -114,6 +114,7 @@ function RootNav() {
           <Stack.Screen name="premium" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
           <Stack.Screen name="items" options={{ presentation: "modal" }} />
           <Stack.Screen name="cosmetics" options={{ presentation: "modal" }} />
+          <Stack.Screen name="profile-shop" options={{ presentation: "modal" }} />
           <Stack.Screen name="review" options={flow} />
           <Stack.Screen name="match" />
           <Stack.Screen name="recent-battles" />

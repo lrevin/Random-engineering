@@ -182,7 +182,7 @@ export default function Settings() {
             options={[{ value: "0", label: "전체" }, { value: "1", label: "Lv.1 기초" }, { value: "2", label: "Lv.2 중급" }, { value: "3", label: "Lv.3 심화" }]}
           />
         </View>
-        <Item label="공부 시간" sub={`${premium ? "프리미엄" : "무료"} · 최대 ${premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN}분`} right={<Minutes value={studyMinutesFor(prefs.studyMinutes, premium)} min={1} max={premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN} onChange={(v) => updatePrefs({ studyMinutes: v })} />} />
+        <Item label="공부 시간" sub={`${premium ? "뽑공 Plus" : "무료"} · 최대 ${premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN}분`} right={<Minutes value={studyMinutesFor(prefs.studyMinutes, premium)} min={1} max={premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN} onChange={(v) => updatePrefs({ studyMinutes: v })} />} />
         <Item
           label="공부 알림"
           right={<Switch accessibilityLabel="공부 알림" value={prefs.reminderEnabled} onValueChange={toggleReminder} trackColor={{ true: c.accent, false: c.line2 }} thumbColor={c.paper} />}
@@ -214,8 +214,8 @@ export default function Settings() {
         >
           <Icon name={premium ? "crown" : "ticket"} size={34} />
           <View style={{ flex: 1, gap: 1 }}>
-            <T size={16} weight="bold">{premium ? "프리미엄 멤버십" : "무료 멤버십"}</T>
-            {mode === "user" ? <T size={13} color="ink2" numberOfLines={1}>프리미엄 티켓 {premiumTickets}장</T> : null}
+            <T size={16} weight="bold">{premium ? "뽑공 Plus 멤버십" : "무료 멤버십"}</T>
+            {mode === "user" ? <T size={13} color="ink2" numberOfLines={1}>뽑공 Plus 티켓 {premiumTickets}장</T> : null}
           </View>
           <T size={14} weight="semibold">관리 ›</T>
         </Pressable>

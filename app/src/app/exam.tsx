@@ -254,8 +254,8 @@ export default function Exam() {
       <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, borderColor: premium ? c.gold : c.line }}>
         <Icon name={premium ? "crown" : "ticket"} size={32} />
         <View style={{ flex: 1 }}>
-          <T size={15} weight="bold">{premium ? "프리미엄 · 무제한" : `오늘 무료 ${left} / ${FREE_EXAMS_PER_DAY}회 남음${tickets ? ` · 1회권 ${tickets}개` : ""}`}</T>
-          <T size={13} color="muted">{premium ? "횟수 제한 없이 볼 수 있어요." : useTicket && tickets ? "무료 횟수를 다 써서 1회권으로 봐요." : "무료는 하루 1회, 더 보려면 1회권이나 프리미엄이 필요해요."}</T>
+          <T size={15} weight="bold">{premium ? "뽑공 Plus · 무제한" : `오늘 무료 ${left} / ${FREE_EXAMS_PER_DAY}회 남음${tickets ? ` · 1회권 ${tickets}개` : ""}`}</T>
+          <T size={13} color="muted">{premium ? "횟수 제한 없이 볼 수 있어요." : useTicket && tickets ? "무료 횟수를 다 써서 1회권으로 봐요." : "무료는 하루 1회, 더 보려면 1회권이나 뽑공 Plus가 필요해요."}</T>
         </View>
       </Card>
       {!premium && store && left <= 0 && tickets < MAX_EXAM_TICKETS && (
@@ -271,7 +271,7 @@ export default function Exam() {
         <T size={13} color="accent" center>톱니바퀴가 {EXAM_TICKET_COST - gears}개 부족해요</T>
       )}
       {!premium && store && left <= 0 && (
-        <Btn title="프리미엄으로 무제한 모의고사" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/shop")} />
+        <Btn title="뽑공 Plus로 무제한 모의고사" variant="premium" icon={<Icon name="crown" size={24} />} onPress={() => router.push("/shop")} />
       )}
       {(walletNotice || notice) ? <T color="accent">{walletNotice || notice}</T> : null}
 

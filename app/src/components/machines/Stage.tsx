@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { Image, useWindowDimensions, View } from "react-native";
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Mask, Rect, Stop } from "react-native-svg";
 import { useMachines, type StageId } from "@/lib/machines";
 
@@ -20,6 +20,11 @@ const STAGE_ART: Record<Exclude<StageId, "none">, { img: number; floor: number; 
   "st-observatory": { img: require("../../../assets/stage/observatory.webp"), floor: 0.82, zoom: 1, tall: 1.1 },
   "st-forest": { img: require("../../../assets/stage/forest.webp"), floor: 0.82, zoom: 1.08, tall: 1.1 },
 };
+
+/** 배경 그림만 (기계 없이, 칸을 가득 채움). 배경을 안 골랐으면 탐험 지도를 견본으로 */
+export function StagePicture({ stage }: { stage: StageId }) {
+  return <Image source={STAGE_ART[stage === "none" ? "st-map" : stage].img} resizeMode="cover" style={{ width: "100%", height: "100%" }} />;
+}
 
 /** 기계 칸 크기 (뽑기 자리 대비) */
 const MACHINE_W = 0.88;

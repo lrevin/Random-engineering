@@ -27,7 +27,7 @@ export function useQuests(period: Period) {
   const locked = period === "premium" && !premium;
   // 날짜가 바뀌면 다음 렌더 때 새 기간으로 계산됨
   const day = questDateKey(new Date());
-  const {rewards}=useRewardStatus();
+  const {rewards,error}=useRewardStatus();
   const localQuests = useMemo(() => questsFor(period, records, new Date(), extra), [period, records, day, extra]); // eslint-disable-line react-hooks/exhaustive-deps
   const quests=mode==='user'&&period==='premium'?(rewards?.premiumQuests??[]):localQuests;
   const keyFor=(id:string)=>mode==='user'&&period==='premium'?(id==='bonus'?rewards?.premiumBonusKey:rewards?.premiumQuests.find(q=>q.id===id)?.claimKey)??questKey(period,id):questKey(period,id);
@@ -41,6 +41,8 @@ export function useQuests(period: Period) {
   const bonus = PERIODS[period].bonus;
   return {
     quests, claimed, doneCount, allDone, bonusClaimed, ready, bonus, attendance, locked,
+    /** 서버에서 퀘스트를 아직 못 읽었을 때 목록 대신 보일 글 */
+    empty: quests.length ? "" : error || "불러오는 중이에요",
     claim: async (q: Quest) => {
       const ok = !locked && q.done && await claimQuest(keyFor(q.id), q.reward);
       if (ok) sfx("gear");
