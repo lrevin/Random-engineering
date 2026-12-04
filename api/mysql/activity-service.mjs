@@ -11,8 +11,8 @@ import {walletState} from './wallet-state.mjs';
 import {assetsState,startExam} from './purchase-service.mjs';
 import {instant} from './purchase-policy.mjs';
 import {parse,rewardStatus,recallTargets,issuedItems,dailyAssignment} from './reward-evidence.mjs';
-import {SPECIAL_RULE_VERSION,gradeIssued,gradeIssuedExam,studyElapsed} from './special-reward-policy.mjs';
-import {questDateKey} from './policy/quest-time.mjs';
+import {SPECIAL_RULE_VERSION,gradeIssued,gradeIssuedExam,recallRewards,studyElapsed} from './special-reward-policy.mjs';
+import {questDateKey,questPeriodStart} from './policy/quest-time.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const catalog=loadTopics();
 const fail=(code,status=409)=>{throw new AuthError(code,status);};
@@ -34,6 +34,17 @@ export function reproducePractice(material,seed,position){
  const choices=[material.name,...material.distractors].sort((a,b)=>hash([seed,a]).localeCompare(hash([seed,b])));
  if(choices.length!==4||new Set(choices).size!==4)fail('questions_unavailable');
  return {type:'mc',q:`다음 설명에 해당하는 주제를 고르세요. (${position})\n${material.hint}`.slice(0,400),choices,answer:choices.indexOf(material.name),explain:material.hint.slice(0,400),src:'offline',generatorVersion:'topic-v1',seed,material};
+}
+/** 오답 변형: 같은 주제 · 같은 유형의 다른 기본 문제. 남은 문제가 없으면 원래 문제의 보기 순서만 바꿈 */
+async function variant(db,wrong,used){
+ const original=parse(wrong.question_snapshot);
+ const [rows]=await db.execute(`SELECT q.id,d.type,d.body,d.choices,d.answer,d.explanation FROM questions q JOIN question_details d ON d.question_id=q.id WHERE q.topic_id=? AND q.source='bank' AND q.status='published' AND d.type=? ${original.type==='mc'?'AND JSON_LENGTH(d.choices)=4':''} AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY q.id`,[wrong.topic_id,original.type]);
+ const next=shuffle(rows).find(q=>q.body!==original.q&&!used.has(q.body));
+ const question=next?{type:next.type,q:next.body,...(next.type==='mc'?{choices:parse(next.choices)}:{}),answer:parse(next.answer),explain:next.explanation,src:'bank'}:original;
+ used.add(question.q);
+ // 보충 문제(offline)는 재료·시드로 재현하므로 보기 순서를 바꾸지 않는다.
+ if(question.type==='mc'&&question.src!=='offline'){const order=shuffle(question.choices.map((_,i)=>i)),choices=question.choices;question.choices=order.map(i=>choices[i]);question.answer=order.indexOf(question.answer);}
+ return {topicId:wrong.topic_id,questionId:next?next.id:wrong.question_id,question,sourceAttemptId:wrong.attempt_id,sourcePosition:wrong.position};
 }
 async function storeItems(db,id,items){
  for(let i=0;i<items.length;i++){const x=items[i];await db.execute('INSERT INTO quiz_attempt_items(attempt_id,position,question_id,question_snapshot,topic_id,subject_position,source_attempt_id,source_position) VALUES (?,?,?,?,?,?,?,?)',[id,i+1,x.questionId??null,JSON.stringify({...x.question,...(x.subjectName?{subjectName:x.subjectName}:{}),topicId:x.topicId}),x.topicId,x.subject??null,x.sourceAttemptId??null,x.sourcePosition??null]);}
@@ -72,12 +83,15 @@ export function createActivityService({auth,connectionFactory=connect,now=()=>ne
   await dailyAssignment(db,id,now());
   const [[t]]=await db.execute('SELECT t.id FROM topics t JOIN categories c ON c.id=t.category_id JOIN domains d ON d.id=c.domain_id WHERE t.id=? AND t.is_active=1 AND c.is_active=1 AND d.is_active=1',[topicId]);if(!t)fail('unknown_topic',400);
  }else if(purpose==='recall'){
-  const due=await recallTargets(db,id,now());if(!due.length)fail('recall_not_due');for(const t of due)items.push(...await questions(db,t.topicId,3));
+  // 주제를 고르면 그 주제만, 없으면 예전 앱처럼 오래된 다섯 주제를 낸다.
+  const due=topicId===null?await recallTargets(db,id,now()):(await recallTargets(db,id,now(),Infinity)).filter(t=>t.topicId===topicId);if(!due.length)fail('recall_not_due');for(const t of due)items.push(...await questions(db,t.topicId,3));
  }else if(purpose==='review'){
-  if(!value.state.premium)fail('premium_required');
+  // 프리미엄이 아니면 변형 문제권 1개로 한 번 (풀 오답이 있을 때만 씀)
+  if(!value.state.premium&&value.state.reviewTickets<1)fail('premium_required');
   const [wrongs]=await db.execute(`SELECT * FROM (SELECT i.*,ROW_NUMBER() OVER(PARTITION BY i.topic_id,COALESCE(i.question_id,SHA2(JSON_EXTRACT(i.question_snapshot,'$.q'),256)) ORDER BY i.answered_at,i.attempt_id,i.position) AS rn FROM quiz_attempt_items i JOIN quiz_attempts a ON a.id=i.attempt_id WHERE a.user_id=? AND a.status='completed' AND a.verification_status='server_verified' AND a.purpose IN ('study','exam') ${examOnly?"AND a.purpose='exam' AND JSON_UNQUOTE(JSON_EXTRACT(i.question_snapshot,'$.type'))='mc' AND JSON_LENGTH(JSON_EXTRACT(i.question_snapshot,'$.choices'))=4":''} AND ${sourceAttemptSql()} AND i.is_correct=0 AND i.resolved_at IS NULL) x WHERE rn=1 ORDER BY answered_at,attempt_id,position LIMIT 10`,[id]);
   if(!wrongs.length)fail('review_not_due');
-  items=wrongs.map(i=>({topicId:i.topic_id,questionId:i.question_id,question:parse(i.question_snapshot),sourceAttemptId:i.attempt_id,sourcePosition:i.position}));
+  const used=new Set();for(const w of wrongs)items.push(await variant(db,w,used));
+  if(!value.state.premium){value.state.reviewTickets--;await receipt(db,id,`activity-review:${attemptId}`,'review_ticket',{attemptId},value);}
  }else{
   const [recent]=await db.execute("SELECT i.question_snapshot,i.topic_id FROM quiz_attempt_items i JOIN quiz_attempts a ON a.id=i.attempt_id WHERE a.user_id=? AND a.purpose='exam' ORDER BY a.created_at DESC,a.id DESC,i.position LIMIT 300",[id]);
   const avoid=new Set(recent.map(i=>parse(i.question_snapshot).q)),avoidTopics=new Set([...new Set(recent.map(i=>i.topic_id))].slice(0,120));
@@ -153,9 +167,12 @@ export function createActivityService({auth,connectionFactory=connect,now=()=>ne
  const at=now();for(let i=0;i<items.length;i++)await db.execute('UPDATE quiz_attempt_items SET submitted_answer=?,is_correct=?,answered_at=COALESCE(answered_at,?) WHERE attempt_id=? AND position=?',[JSON.stringify(body.answers[i]),result.items[i].correct,at,a.id,items[i].position]);
  await db.execute("UPDATE quiz_attempts SET status='completed',completed_at=?,quiz_sec=? WHERE id=?",[at,Math.max(0,Math.floor((at-instant(a.study_ended_at))/1000)),a.id]);
  if(a.purpose==='recall'){
-  const key=`recall:${questDateKey(at)}`,value=await walletState(db,id,at);
-  const [[claimed]]=await db.execute('SELECT id FROM wallet_transactions WHERE user_id=? AND request_id=?',[id,key]);
-  if(!claimed){value.balance+=5;await db.execute('UPDATE wallets SET balance=? WHERE user_id=?',[value.balance,id]);await db.execute("INSERT INTO wallet_transactions(user_id,amount,reason,request_id) VALUES (?,5,'quest',?)",[id,key]);await receipt(db,id,key,'recall_complete',{attemptId:a.id},value);}
+  const value=await walletState(db,id,at);
+  const [[today]]=await db.execute("SELECT COUNT(DISTINCT i.topic_id) AS n FROM quiz_attempts a JOIN quiz_attempt_items i ON i.attempt_id=a.id WHERE a.user_id=? AND a.purpose='recall' AND a.status='completed' AND a.rule_version=? AND a.completed_at>=?",[id,SPECIAL_RULE_VERSION,questPeriodStart('day',at)]);
+  for(const {key,gears} of recallRewards(questDateKey(at),Number(today.n))){
+   const [[claimed]]=await db.execute('SELECT id FROM wallet_transactions WHERE user_id=? AND request_id=?',[id,key]);if(claimed)continue;
+   value.balance+=gears;await db.execute('UPDATE wallets SET balance=? WHERE user_id=?',[value.balance,id]);await db.execute("INSERT INTO wallet_transactions(user_id,amount,reason,request_id) VALUES (?,?,'quest',?)",[id,gears,key]);await receipt(db,id,key,'recall_complete',{attemptId:a.id},value);
+  }
  }
  return view(db,id,await find(db,id,a.id));
  }),

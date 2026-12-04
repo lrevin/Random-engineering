@@ -1,4 +1,5 @@
 import {assetsState} from './purchase-service.mjs';
+import {ITEMS} from './purchase-policy.mjs';
 const json=v=>typeof v==='string'?JSON.parse(v):v;
 import {kstDayStartUtc} from './ad-reward.mjs';
 export async function walletState(db,id,now=new Date()){
@@ -11,6 +12,7 @@ export async function walletState(db,id,now=new Date()){
  // 프리미엄 = 운영자가 켠 것 또는 기간이 남은 월 구독 또는 사용한 프리미엄 티켓(30일). 저장된 state.premium 이 구독·티켓 때문에 켜진 값이면 운영자 값(grantedPremium)을 씀
  const granted=(state.subscribed||state.ticketPremium)?!!state.grantedPremium:!!state.premium;state.grantedPremium=granted;
  state.premiumTickets=Number.isInteger(state.premiumTickets)&&state.premiumTickets>0?state.premiumTickets:0;
+ for(const {field} of Object.values(ITEMS))state[field]=Number.isInteger(state[field])&&state[field]>0?state[field]:0;
  const until=typeof state.premiumUntil==='string'?new Date(state.premiumUntil):null;
  const ticketPremium=!!until&&!Number.isNaN(+until)&&until>now;if(!ticketPremium)state.premiumUntil=null;state.ticketPremium=ticketPremium;
  let subscribed=false;try{const [[sub]]=await db.execute('SELECT current_period_end>? AS ok FROM subscriptions WHERE user_id=?',[now,id]);subscribed=!!Number(sub?.ok);}catch(e){if(e.code!=='ER_NO_SUCH_TABLE')throw e;}

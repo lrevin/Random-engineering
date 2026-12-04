@@ -208,13 +208,13 @@ export default function BattleScreen(){
   <Card style={{alignItems:"center",gap:4}}>
    {!draw&&!voided&&<Icon name="bolt" size={36}/>}
    <T size={16} weight="bold" center>
-    {voided?"배틀권을 돌려받았고 경험치는 그대로예요.":draw?"경험치는 그대로예요.":won?`${other?.nickname}님의 경험치 ${amount} XP를 가져왔어요!`:`경험치 ${amount} XP를 ${other?.nickname}님에게 뺏겼어요.`}
+    {voided?"배틀권을 돌려받았고 경험치는 그대로예요.":draw?"경험치는 그대로예요.":b.outcome?.shielded?(won?`경험치 ${amount} XP를 얻었어요!`:"배틀 보험으로 경험치를 지켰어요!"):won?`${other?.nickname}님의 경험치 ${amount} XP를 가져왔어요!`:`경험치 ${amount} XP를 ${other?.nickname}님에게 뺏겼어요.`}
    </T>
    {!voided&&<T size={13} color="muted" center>진 사람 누적 경험치의 5% (최대 {battleXpTransfer(1e9)} XP) · 본 문제 정답만 분야 랭크에 반영</T>}
   </Card>
   {b.recordId&&<Btn title="문항별 풀이 기록 보기" onPress={()=>router.push({pathname:"/record/[id]",params:{id:b.recordId!}})}/>}
   {/* 친구 배틀이 끝나면 바로 다시 신청 */}
-  {b.kind==="friend"&&other&&<Btn title={`${other.nickname}님과 다시 붙기`} variant="accent" size="lg" icon={<Icon name="swords" size={22} color="#ffffff"/>} onPress={()=>confirmChallenge({uid:other.uid,nickname:other.nickname,online:true})}/>}
+  {b.kind==="friend"&&other&&<Btn title={`${other.nickname}님과 다시 붙기`} variant="accent" size="lg" icon={<Icon name="swords" size={22} color="#ffffff"/>} onPress={()=>confirmChallenge({uid:other.uid,nickname:other.nickname})}/>}
   {errorLine}{leaveBtn}
  </Screen>;
 }

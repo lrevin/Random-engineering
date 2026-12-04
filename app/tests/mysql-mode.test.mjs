@@ -175,7 +175,7 @@ function stateHarness() {
   './catalog-sync':{subscribeCatalog:()=>()=>{},catalogRevision:()=>0},
   react:{...hooks,useSyncExternalStore:(_subscribe,snapshot)=>snapshot()},'react/jsx-runtime':{jsx:(_type,props)=>props},'react-native':{AppState:{}},
   './economy':{refillTickets:()=>({n:3,bought:0}),MAX_FREEZES:3,monthKey:()=> '2026-11'},
-  './ads':{AD_DAILY_LIMIT:3,AD_REWARD:10},'./booster':{resetBoost:()=>{},applyServerBoost:()=>{}},'./skins':{resetSkins:()=>{},applyServerCosmetics:()=>{}},
+  './ads':{AD_DAILY_LIMIT:3,AD_REWARD:10},'./booster':{resetBoost:()=>{},applyServerBoost:()=>{}},'./items':{resetItems:()=>{},applyServerItems:()=>{}},'./skins':{resetSkins:()=>{},applyServerCosmetics:()=>{}},'./machines':{resetMachines:()=>{},applyServerMachines:()=>{}},
   // 저장 키 목록은 실제 모듈을 그대로 씀 (지우기도 같은 가짜 저장소에서)
   './local-data':load('local-data',{'@react-native-async-storage/async-storage':{__esModule:true,default:storage}}),
   './kakao-login':{kakaoSignIn:async()=>null},

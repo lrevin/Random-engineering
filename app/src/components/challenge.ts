@@ -1,27 +1,20 @@
 import { router } from "expo-router";
 import { showDialog } from "./Dialog";
+import { startChallengeWait } from "@/lib/challenge-wait";
 import { challengeFriend, pokeFriend, respondChallenge, socialMessage, type Challenge } from "@/lib/social";
 
-/** 친구에게 1:1 배틀 신청 (확인 창 → 신청). 접속 안 한 친구는 서버가 휴대폰 알림을 보냄 */
-export function confirmChallenge(f: { uid: string; nickname: string; online?: boolean }, onSent?: () => void) {
+/** 친구에게 1:1 배틀 신청 (확인 창 → 신청 → 3분 동안 기다리는 화면). 접속 안 한 친구는 서버가 휴대폰 알림을 보냄 */
+export function confirmChallenge(f: { uid: string; nickname: string }, onSent?: () => void) {
   showDialog({
     icon: "swords",
-    title: `${f.nickname}님에게 1:1 배틀을 신청할까요?`,
-    message: `배틀권 1장을 써요. 10분 안에 수락하지 않으면 돌려받아요.${f.online ? "" : "\n접속 중이 아니라서 휴대폰 알림으로 알려 줄게요."}`,
+    title: `${f.nickname}님에게\n1:1 배틀을 신청할까요?`,
     buttons: [
       { text: "취소", style: "cancel" },
       {
         text: "신청하기",
         onPress: () => {
           challengeFriend(f.uid)
-            .then((r) => {
-              onSent?.();
-              showDialog({
-                icon: "check",
-                title: "배틀을 신청했어요",
-                message: r.notified ? `${f.nickname}님의 휴대폰으로 알림을 보냈어요. 수락하면 바로 배틀이 시작돼요.` : `${f.nickname}님이 수락하면 바로 배틀이 시작돼요.`,
-              });
-            })
+            .then((r) => { startChallengeWait(r.challenge); onSent?.(); })
             .catch((e) => showDialog({ icon: "warning", title: "배틀을 신청하지 못했어요", message: socialMessage(e) }));
         },
       },

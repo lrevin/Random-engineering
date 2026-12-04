@@ -15,7 +15,7 @@ const answered=(b,id)=>Object.keys(b.answers[id]).length;
 const right=(q,value)=>value!==null&&value!==undefined&&q.answer===value;
 
 /** 친구 배틀 신청이 유효한 시간 (초) · 이보다 오래 앱을 안 연 친구는 '접속 안 함'으로 보고 푸시 알림 */
-export const CHALLENGE_SEC=600, ONLINE_SEC=30;
+export const CHALLENGE_SEC=180, ONLINE_SEC=30;
 export function createBattleService({auth,connectionFactory=connect,now=()=>new Date(),studySec=600,quizSec=300,startDelaySec=8,roundSec=45,maxGapMs=30000,challengeSec=CHALLENGE_SEC,push=null}={}){
  async function totalXp(db,id){const [[r]]=await db.execute('SELECT (SELECT COALESCE(SUM(amount),0) FROM xp_ledger WHERE user_id=?)+(SELECT COALESCE(SUM(awarded_xp),0) FROM speed_runs WHERE user_id=?) AS xp',[id,id]);return Math.max(0,Number(r.xp));}
  async function person(db,id){
@@ -77,11 +77,19 @@ export function createBattleService({auth,connectionFactory=connect,now=()=>new 
   await db.execute("INSERT INTO xp_ledger(id,user_id,source_record_id,topic_id,event_type,amount,rule_version,verification_status,calculation_details,idempotency_key,source_type) VALUES (?,?,?,?,'award',?,'battle-v1','server_verified',?,?,'battle')",[randomUUID(),id,recordId,b.topicId,delta,JSON.stringify(details),'battle:'+b.id+':'+id]);
   return recordId;
  }
+ /** 배틀 보험: 끝까지 푼 사람이 졌을 때만 1개 쓰고 경험치를 지켜 줌 (기권 · 미응시는 제외) */
+ async function shield(db,b,id){
+  const value=await walletState(db,id,now()),s=value.state;if(s.battleShields<1)return false;s.battleShields--;
+  const action='battle_shield',payload={battleId:b.id};
+  await db.execute('INSERT INTO wallet_operations(user_id,request_id,request_hash,action,payload,result_json) VALUES (?,?,?,?,?,?)',[id,'battle-shield:'+b.id,Buffer.from(hash({action,payload}),'hex'),action,JSON.stringify(payload),JSON.stringify({balance:value.balance,state:s})]);
+  return true;
+ }
  async function finish(db,b,winner,reason,forfeiter=null){
   if(b.status!=='accepted')return;
   b.status='finished';b.reason=reason;b.finishedAt=now().toISOString();b.outcome={winner:winner?(b.from.id===winner?b.from.uid:b.to.uid):null,xp:0};b.records={};
-  if(winner){const loser=b.from.id===winner?b.to:b.from;const current=await totalXp(db,loser.id);b.outcome.xp=Math.min(100,Math.floor(loser.xpAtStart*.05),current);}
-  for(const id of players(b))b.records[id]=await writeRecord(db,b,id,winner?(winner===id?b.outcome.xp:-b.outcome.xp):0,forfeiter);
+  if(winner){const loser=b.from.id===winner?b.to:b.from;const current=await totalXp(db,loser.id);b.outcome.xp=Math.min(100,Math.floor(loser.xpAtStart*.05),current);
+   b.outcome.shielded=b.outcome.xp>0&&!forfeiter&&await shield(db,b,loser.id);}
+  for(const id of players(b))b.records[id]=await writeRecord(db,b,id,winner?(winner===id?b.outcome.xp:b.outcome.shielded?0:-b.outcome.xp):0,forfeiter);
   await db.execute("UPDATE match_entries SET status='completed' WHERE battle_id=? AND status='matched'",[b.id]);await save(db,b);
  }
  async function invalidate(db,b,reason,users){

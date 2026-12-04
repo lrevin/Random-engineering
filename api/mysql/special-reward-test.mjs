@@ -79,6 +79,8 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   assert.equal((await activity.status(h)).recall.length,0);clock=new Date(+clock+86400000);const due=(await activity.status(h)).recall;assert(due.some(t=>t.topicId===topicId));
   recall=await issue('recall');assert(recall.items.length<=15);assert.equal(recall.items.length%3,0);
   await assert.rejects(activity.complete(h,recall.id,{answers:[]}),{code:'invalid_answers'});
+  const one=await issue('recall',{topicId});assert.equal(one.items.length,3);assert(one.items.every(i=>i.topicId===topicId));await activity.abandon(h,one.id);
+  await assert.rejects(issue('recall',{topicId:'zz-none'}),{code:'recall_not_due'});
   const quit=await issue('recall');await activity.abandon(h,quit.id);await assert.rejects(activity.complete(h,quit.id,{answers:answers(quit)}),{code:'activity_closed'});
  });
  await t.test('복습 완료·5개 자동 지급 원자성·동시 재전송 중복 없음',async()=>{

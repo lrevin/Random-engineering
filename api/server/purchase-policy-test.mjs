@@ -9,7 +9,7 @@ test('상품 가격(테마)·시간 상한은 서버에서 결정, 칭호·보�
  assert.equal(productPrice('skin:av-phoenix',now),1200);assert.equal(productPrice('skin:av-unicorn',now),1100);assert.ok(isProfileLook('av-hamster'));assert.equal(productPrice('skin:bg-galaxy',now),1400);
  // 프리미엄 전용 테마는 팔지 않음 (프리미엄인 동안 장착)
  assert.deepEqual(PREMIUM_THEMES,['prism']);assert.throws(()=>productPrice('skin:prism',now),{code:'product_not_available'});
- assert.ok(isProfileLook('av-astro'));assert.ok(isProfileLook('bg-neon'));assert.equal(isProfileLook('midnight'),false);assert.equal(isProfileLook('av-'),false);
+ assert.ok(isProfileLook('av-astro'));assert.ok(isProfileLook('bg-neon'));assert.ok(isProfileLook('mc-kuji'));assert.ok(isProfileLook('st-arcade'));assert.equal(productPrice('skin:st-workshop',now),1500);assert.equal(productPrice('skin:mc-capsule',now),1000);assert.equal(isProfileLook('midnight'),false);assert.equal(isProfileLook('av-'),false);
  assert.throws(()=>productPrice('title:t-autumn',now),{code:'product_not_available'});
  assert.throws(()=>productPrice('skin:cherry',now),{code:'product_not_available'});
  assert.throws(()=>productPrice('skin:sprout',now),{code:'product_not_available'});

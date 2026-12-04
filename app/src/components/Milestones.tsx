@@ -31,8 +31,8 @@ export function useMilestones() {
   return { best, claimed, ready, claim };
 }
 
-/** 퀘스트 화면(일일 탭)에 놓는 연속 기록 보상 카드 */
-export function MilestoneCard({ onGot }: { onGot: (gears: number) => void }) {
+/** 연속 학습 화면에 놓는 연속 기록 보상 카드 */
+export function MilestoneCard() {
   const c = useColors();
   const m = useMilestones();
   return (
@@ -68,7 +68,7 @@ export function MilestoneCard({ onGot }: { onGot: (gears: number) => void }) {
               </View>
             ) : can ? (
               <View style={{ width: 64 }}>
-                <Btn title="열기" size="sm" variant="accent" onPress={async () => { if (await m.claim(x)) onGot(x.gears); }} />
+                <Btn title="열기" size="sm" variant="accent" onPress={() => { void m.claim(x); }} />
               </View>
             ) : (
               <View style={{ width: 64, alignItems: "center", gap: 2, borderRadius: radius.md }}>

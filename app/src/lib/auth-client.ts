@@ -9,7 +9,9 @@ export interface WalletState {
  balance: number; revision: string; claims: string[];
  /** 오늘 서버가 확인해 지급한 광고 보상 횟수 (AdMob SSV) */
  adsToday?: number;
- state: {freezes: number; boughtTickets: number; freeTickets: number; month: string; premium: boolean; keptDays: string[]; premiumTickets?: number; premiumUntil?: string | null};
+ state: {freezes: number; boughtTickets: number; freeTickets: number; month: string; premium: boolean; keptDays: string[]; premiumTickets?: number; premiumUntil?: string | null;
+  /** 하나씩 쓰는 아이템 개수 (예전 서버에는 없음) */
+  reviewTickets?: number; hints?: number; battleShields?: number};
 }
 export interface AuthSession {
   accessToken: string; refreshToken: string; expiresAt: number;

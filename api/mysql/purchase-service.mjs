@@ -1,5 +1,5 @@
 import {AuthError} from '../server/auth.mjs';
-import {productPrice,extendBoost,kstDay,instant,isProfileLook,PREMIUM_THEMES} from './purchase-policy.mjs';
+import {productPrice,itemOf,extendBoost,kstDay,instant,isProfileLook,PREMIUM_THEMES} from './purchase-policy.mjs';
 export async function assetsState(db,id){
  await db.execute('INSERT IGNORE INTO member_assets(user_id) VALUES (?)',[id]);
  await db.execute("INSERT IGNORE INTO member_cosmetics(user_id,item_type,item_id,is_equipped,acquired_via) VALUES (?,'skin','classic',FALSE,'default')",[id]);
@@ -23,7 +23,14 @@ export async function equip(db,id,type,item,{premium=false}={}){
  if(item!==null)await db.execute('UPDATE member_cosmetics SET is_equipped=TRUE WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);
 }
 export async function purchase(db,id,product,value,now){
- const price=productPrice(product,now);
+ const price=productPrice(product,now),item=itemOf(product);
+ // 하나씩 쓰는 아이템: 개수만 늘리고, 저장은 부르는 쪽의 지갑 영수증(state)이 함
+ if(item){
+  if(product==='review_ticket'&&value.state.premium)throw new AuthError('premium_unlimited',409);
+  if(value.state[item.field]>=item.max)throw new AuthError('inventory_full',409);
+  if(value.balance<price)throw new AuthError('insufficient_balance',409);
+  value.state[item.field]++;return -price;
+ }
  // 이미 가진 꾸미기면 잔액보다 먼저 알려 줌
  if(product!=='exam_ticket'&&product!=='xp_boost'){const [type,item]=product.split(':');const [[owned]]=await db.execute('SELECT item_id FROM member_cosmetics WHERE user_id=? AND item_type=? AND item_id=?',[id,type,item]);if(owned)throw new AuthError('already_owned',409);}
  if(value.balance<price)throw new AuthError('insufficient_balance',409);

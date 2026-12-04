@@ -93,8 +93,8 @@ export function AdRewardButton() {
           <Icon name="play" size={22} color="#ffffff" />
         </View>
         <View style={{ flex: 1 }}>
-          <T size={16} weight="bold">광고 보고 톱니바퀴 {AD_REWARD}개 받기</T>
-          <T size={12} color="muted">{left ? `오늘 ${left}번 더 볼 수 있어요` : "오늘은 다 받았어요. 내일 다시 볼 수 있어요"}</T>
+          <T size={16} weight="bold" numberOfLines={1} adjustsFontSizeToFit>광고 보고 톱니바퀴 받기</T>
+          <T size={12} color="muted">{left ? `오늘 ${left}번 더 받을 수 있어요` : "오늘은 다 받았어요. 내일 다시 볼 수 있어요"}</T>
         </View>
         {loading ? <ActivityIndicator color={c.success} /> : (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>

@@ -35,12 +35,12 @@ export async function milestoneBest(db,id,keptDays){
  const [rows]=await db.execute(`SELECT DISTINCT r.study_date FROM study_records r JOIN quiz_attempts a ON a.id=r.attempt_id WHERE r.user_id=? AND r.study_date IS NOT NULL AND ${rewardSql('day')}`,[id]);
  return bestStudyStreak(rows.map(r=>r.study_date),keptDays);
 }
-export async function recallTargets(db,id,now){
+export async function recallTargets(db,id,now,limit=5){
  const [rows]=await db.execute(`SELECT topic_id AS topicId,MAX(at) AS last FROM (
  SELECT r.topic_id,r.studied_at AS at FROM study_records r JOIN quiz_attempts a ON a.id=r.attempt_id WHERE r.user_id=? AND r.study_date IS NOT NULL AND ${rewardSql('day')}
  UNION ALL SELECT i.topic_id,a.completed_at AS at FROM quiz_attempts a JOIN quiz_attempt_items i ON i.attempt_id=a.id WHERE a.user_id=? AND a.purpose='recall' AND a.status='completed' AND a.rule_version='special-v1'
  ) x GROUP BY topic_id`,[id,id]);
- return recallDue(rows.map(r=>({...r,last:instant(r.last).toISOString()})),now);
+ return recallDue(rows.map(r=>({...r,last:instant(r.last).toISOString()})),now,limit);
 }
 export async function issuedItems(db,attemptId){
  const [rows]=await db.execute('SELECT * FROM quiz_attempt_items WHERE attempt_id=? ORDER BY position',[attemptId]);
@@ -61,7 +61,7 @@ export async function premiumQuests(db,id,now){
 export async function rewardStatus(db,id,now){
  const wallet=await walletState(db,id,now),topicId=await dailyAssignment(db,id,now);
  return {day:questDateKey(now),daily:{topicId,done:await dailyComplete(db,id,topicId,now)},bestStreak:await milestoneBest(db,id,wallet.state.keptDays),milestones:MILESTONES,
- recall:(await recallTargets(db,id,now)).map(r=>({...r,last:r.last.toISOString()})),premiumQuests:(await premiumQuests(db,id,now)).map(q=>({...q,claimKey:questKey('premium',q.id,now)})),premiumBonusKey:questKey('premium','bonus',now),wallet};
+ recall:(await recallTargets(db,id,now,100)).map(r=>({...r,last:r.last.toISOString()})),premiumQuests:(await premiumQuests(db,id,now)).map(q=>({...q,claimKey:questKey('premium',q.id,now)})),premiumBonusKey:questKey('premium','bonus',now),wallet};
 }
 export async function validateSpecialReward(db,id,key,now){
  if(key.startsWith('daily-topic:')){

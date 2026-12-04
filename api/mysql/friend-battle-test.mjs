@@ -69,11 +69,11 @@ test('친구 1:1 배틀 신청: 실제 MySQL', async (t) => {
     await assert.rejects(members.friendInfo(a.h, stranger.uid), { code: 'not_found' });
   });
 
-  await t.test('10분이 지나면 만료되고 배틀권 반환', async () => {
+  await t.test('3분이 지나면 만료되고 배틀권 반환', async () => {
     const before = await tickets(a);
     await battles.challenge(a.h, { uid: b.uid, requestId: randomUUID() });
     assert.equal(await tickets(a), before - 1);
-    clock += 11 * 60 * 1000;
+    clock += 4 * 60 * 1000;
     const inbox = await battles.inbox(b.h);
     assert.equal(inbox.incoming.length, 0);
     assert.equal(await tickets(a), before);

@@ -154,6 +154,7 @@ export function createMemberService({auth,connectionFactory=connect,now=()=>new 
    else if(action==='spend'){
     amount=payload.product==='study_extend'?-10:await purchase(db,id,payload.product,value,now());
    }
+   else if(action==='use_hint'){if(s.hints<1)throw new AuthError('no_hint',409);s.hints--;}
    else if(action==='use_premium_ticket'){
     // 프리미엄 티켓 1장 = 지금(또는 남은 기간 끝)부터 30일 프리미엄
     if(!(s.premiumTickets>0))throw new AuthError('no_premium_ticket',409);

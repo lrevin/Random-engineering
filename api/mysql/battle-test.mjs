@@ -72,6 +72,16 @@ test('durable battle matching, clocks, shared records, tickets and XP on real My
   const done=await engine.forfeit(a.header,game.id);assert.equal(done.reason,'forfeit');assert.equal(done.outcome.xp,100);assert.equal((await members.wallet(a.header)).state.freeTickets,1);
   await engine.forfeit(a.header,game.id);const [[n]]=await db.execute('SELECT COUNT(*) AS n FROM study_records WHERE battle_id=?',[game.id]);assert.equal(Number(n.n),2);
  });
+ await t.test('battle insurance protects a finished loss once, never a forfeit',async()=>{
+  const insure=async u=>{const w=await members.wallet(u.header);await db.execute("INSERT INTO wallet_operations(user_id,request_id,request_hash,action,payload,result_json) VALUES (?,?,?,'test_insure',JSON_OBJECT(),?)",[u.id,randomUUID(),Buffer.alloc(32),JSON.stringify({balance:w.balance,state:{...w.state,freeTickets:2,battleShields:1}})]);};
+  const rp=async(u,id)=>{const [[r]]=await db.execute('SELECT rp FROM study_records WHERE battle_id=? AND user_id=?',[id,u.id]);return Number(r.rp);};
+  const shields=async u=>(await members.wallet(u.header)).state.battleShields;
+  await insure(a);await insure(b);let game=await battle();await engine.forfeit(b.header,game.id);assert((await rp(b,game.id))<0);assert.equal(await shields(b),1);
+  game=await battle();await advance(3000);const s=await snapshot(game.id);
+  for(let i=0;i<5;i++){const q=s.questions[i];await engine.answer(a.header,game.id,{position:i+1,answer:q.answer});await engine.answer(b.header,game.id,{position:i+1,answer:q.type==='mc'?(q.answer+1)%4:!q.answer});}
+  const done=await engine.get(b.header,game.id);assert.equal(done.status,'finished');assert.equal(done.outcome.shielded,true);
+  assert.equal(await rp(b,game.id),0);assert.equal(await rp(a,game.id),done.outcome.xp);assert(done.outcome.xp>0);assert.equal(await shields(b),0);assert.equal(await shields(a),1);
+ });
  await t.test('no submissions finish as draw, no ticket refund or learning rank credit',async()=>{
   await refill(a);await refill(b);const game=await battle();await advance(6001);const done=await engine.get(a.header,game.id);assert.equal(done.status,'finished');assert.equal(done.reason,'no_submissions');assert.equal(done.outcome.xp,0);
   const [rows]=await db.execute('SELECT rank_score,study_date FROM study_records WHERE battle_id=?',[game.id]);assert(rows.every(r=>r.rank_score===0&&r.study_date===null));assert.equal((await members.wallet(a.header)).state.freeTickets,1);

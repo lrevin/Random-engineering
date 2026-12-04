@@ -4,10 +4,14 @@ import { HomeIntro, useHomeIntroFirstTime } from "@/components/HomeIntro";
 import { domainById } from "@/data";
 import { dailyTopic } from "@/lib/daily";
 import { TodayRow } from "@/components/TodayRow";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Animated, Pressable, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { TierBadge } from "@/components/Rank";
-import { Slot, SlotReel } from "@/components/Slot";
+import { SlotReel } from "@/components/Slot";
+import { DrawMachine, usesOwnReveal } from "@/components/machines/DrawMachine";
+import { useMachines } from "@/lib/machines";
+import { MachineStage } from "@/components/machines/Stage";
+import { useMilestones } from "@/components/Milestones";
 import { DrawOptionsButton } from "@/components/DrawOptions";
 import { Badge, Btn, Card, levelTone, Row, Screen, T } from "@/components/ui";
 import { inInterests, levelText, TOPICS, type Topic } from "@/data";
@@ -16,7 +20,7 @@ import { studyMinutesFor } from "@/lib/economy";
 import { prefetchQuiz } from "@/lib/quiz";
 import { domainMastery, MAX_LEVEL, maxRpFor, TIERS, topicMastery, userLevel } from "@/lib/rank";
 import { calcStreak } from "@/lib/stats";
-import { radius, shadow, useColors } from "@/theme";
+import { useColors } from "@/theme";
 import { DomainIcon, Icon } from "@/components/Icon";
 import { Avatar } from "@/components/ProfileLook";
 import { useProfileLook } from "@/lib/profile-look";
@@ -32,11 +36,18 @@ export default function Home() {
   const [introFirst, doneIntro] = useHomeIntroFirstTime();
   const studyMin = studyMinutesFor(prefs.studyMinutes, premium);
   const c = useColors();
+  const milestones = useMilestones();
   // 세로가 짧은 폰(약 760dp 미만)은 칸 사이 간격을 줄여 슬롯머신 자리를 더 줌
   const winH = useWindowDimensions().height;
   const short = winH < 760;
   // 아주 짧은 폰(약 700dp 미만, 16:9 구형 등): 오늘 칸 그림 · 레버 · 버튼을 줄이고 주제 설명 줄을 숨김
   const tiny = winH < 700;
+  const padBottom = short ? 10 : 16;
+  // 뽑기 배경 자리: 오늘의 주제 · 퀘스트 · 복습 버튼 뒤에서 탭 바 바로 위까지
+  const { stage } = useMachines();
+  const [cards, setCards] = useState(0);
+  const [drawBox, setDrawBox] = useState({ y: 0, h: 0 });
+  const above = drawBox.y - cards + 6;
   // 슬롯머신 릴 창의 실제 높이: 뽑은 주제를 보여 줄 때 창 높이에 맞춰 넣을 줄만 고름 (넘치면 잘리므로)
   const [slotH, setWinH] = useState(300);
   const fit = {
@@ -94,6 +105,11 @@ export default function Home() {
     [inScope, includeMastered, mastered],
   );
 
+  /** 버튼으로 뽑을 때도 슬롯머신 레버가 내려갔다 올라오며 뽑힘 (레버가 없으면 바로 뽑기) */
+  const pullLever = useRef<(() => void) | null>(null);
+  /** 슬롯머신이 아닌 기계(쿠지 · 캡슐 · 사탕)는 릴 대신 기계가 직접 뽑는 연출을 하고, 종이가 펼쳐질 때 주제를 정함 */
+  const ownReveal = usesOwnReveal(useMachines().active);
+  const drawByButton = () => (pullLever.current ? pullLever.current() : draw());
   const draw = () => {
     if (spinning) return;
     if (!pool.length) {
@@ -140,42 +156,45 @@ export default function Home() {
 
   return (
     // 스크롤 없이 한 화면: 위 칸들은 제 크기, 슬롯머신이 남는 높이를 채우며 줄어듦
-    <Screen edges={["top"]} contentStyle={{ gap: short ? 10 : 14, paddingTop: short ? 10 : 14, paddingBottom: short ? 10 : 16 }}>
+    <Screen edges={["top"]} contentStyle={{ gap: short ? 10 : 14, paddingTop: short ? 10 : 14, paddingBottom: padBottom }}>
       <HomeIntro open={introFirst && !active} onClose={doneIntro} />
-      {/* 레벨 + 연속 일수·보호권: 두 칸 같은 높이, 위 줄(아이콘 22 · 숫자 18) / 아래 줄(설명 11) */}
-      <Row gap={8} style={{ flexWrap: "nowrap", alignItems: "stretch" }}>
-        {/* 내 프로필: 왼쪽 캐릭터 + 그 밑 닉네임 | 오른쪽 레벨 + 남은 XP, 그 밑 레벨 바 */}
-        {/* 두 칸(레벨 | 연속 일수·보호권) 폭을 비율로 고정(1.6 : 1): 보호권이 생겨도 레벨 칸을 밀어 자르지 않게 */}
-        <HeaderTile onPress={() => router.push("/profile")} label={`내 프로필, ${prefs.nickname || "나"}, ${lv.level}레벨`}
-          style={{ flex: 1.6, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 8, paddingHorizontal: 8 }}>
-          <View style={{ alignItems: "center", gap: 3, width: 46 }}>
-            <View style={{ borderRadius: 22, borderWidth: 2, borderColor: c.goldSoft }}>
-              <Avatar id={look.avatar} name={prefs.nickname || "나"} size={38} />
+      {/* 맨 위 한 줄: 프로필(캐릭터 · 닉네임 · 레벨 · 남은 XP) | 연속 일수 · 보호권 */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Pressable onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`내 프로필, ${prefs.nickname || "나"}, ${lv.level}레벨`}
+          style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ borderRadius: 24, borderWidth: 2, borderColor: c.gold }}>
+            <Avatar id={look.avatar} name={prefs.nickname || "나"} size={40} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <T size={16} weight="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{prefs.nickname || "나"}</T>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 3, paddingLeft: 5, paddingRight: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: c.goldSoft }}>
+                <Icon name="star" size={14} />
+                <T size={12} weight="bold" numberOfLines={1}>{lv.level >= MAX_LEVEL ? "MAX" : `${lv.level}레벨`}</T>
+              </View>
             </View>
-            <T size={11} weight="semibold" color="ink2" numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: 46 }}>{prefs.nickname || "나"}</T>
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 6, justifyContent: "center" }}>
-            <Row gap={4} style={{ flexWrap: "nowrap" }}>
-              <Icon name="star" size={20} />
-              <T size={17} weight="bold" numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>{lv.level >= MAX_LEVEL ? "MAX" : `${lv.level}레벨`}</T>
-            </Row>
-            <View style={{ height: 7, borderRadius: 4, backgroundColor: c.chip, overflow: "hidden" }}>
-              <View style={{ width: `${Math.round(lv.progress * 100)}%`, height: "100%", backgroundColor: c.gold }} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1, maxWidth: 90, height: 7, borderRadius: 4, backgroundColor: c.chip, overflow: "hidden" }}>
+                <View style={{ width: `${Math.round(lv.progress * 100)}%`, height: "100%", backgroundColor: c.gold }} />
+              </View>
+              <T size={12} color="muted" numberOfLines={1}>{lv.need ? `${compactNumber(lv.toNext)} XP 남음` : "최고 레벨"}</T>
             </View>
-            <T size={11} color="muted" numberOfLines={1} adjustsFontSizeToFit>{lv.need ? `${compactNumber(lv.toNext)} XP 남음` : "최고 레벨"}</T>
           </View>
-        </HeaderTile>
-        <HeaderTile onPress={() => router.push("/streak")} label="연속 학습 달력과 보호권 보기" style={SMALL_TILE}>
-          {/* 연속 일수(불꽃) + 보호권(방패) 개수. 숫자가 길어지면 칸 안에서 글자를 줄임 */}
-          <View style={{ height: TOP_H, flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-            <Icon name="flame" size={22} style={{ opacity: streak ? 1 : 0.4 }} />
-            <T size={18} weight="bold" color={streak ? "flame" : "muted"} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>{streak}</T>
-            {freezes > 0 && <><Icon name="shield" size={22} style={{ marginLeft: 8 }} /><T size={18} weight="bold" color="ink2" numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>{freezes}</T></>}
+        </Pressable>
+        <Pressable onPress={() => router.push("/streak")} hitSlop={8} accessibilityRole="button" accessibilityLabel={`연속 ${streak}일, 보호권 ${freezes}개. 연속 학습 달력 보기`}
+          style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44 }}>
+          <View>
+            <Icon name="flame" size={24} style={{ opacity: streak ? 1 : 0.4 }} />
+            {/* 받을 연속 기록 보상이 있으면 점 */}
+            {milestones.ready > 0 && <View style={{ position: "absolute", right: -2, top: -1, width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent }} />}
           </View>
-          <T size={11} color="muted" numberOfLines={1} adjustsFontSizeToFit style={{ height: BOTTOM_H, lineHeight: BOTTOM_H, maxWidth: "100%" }}>연속 일수{freezes > 0 ? " · 보호권" : ""}</T>
-        </HeaderTile>
-      </Row>
+          <T size={13} color="ink2">연속 <T size={16} weight="bold" color={streak ? "flame" : "muted"}>{streak}일</T></T>
+          {freezes > 0 && <><Icon name="shield" size={20} style={{ marginLeft: 4 }} /><T size={15} weight="bold" color="ink2">{freezes}</T></>}
+        </Pressable>
+      </View>
 
+      {/* 배경 그림보다 위에 보이게 (배경은 아래 뽑기 칸에서 위로 넘쳐 그려짐) */}
+      <View style={{ zIndex: 1, gap: short ? 10 : 14 }} onLayout={(e) => setCards(e.nativeEvent.layout.y)}>
       <TodayRow compact={short} />
 
       {active && (
@@ -185,11 +204,14 @@ export default function Home() {
           </Card>
         </Pressable>
       )}
+      </View>
 
       {/* 주제 카드 ~ 버튼: 남는 세로 공간을 모두 쓰고, 슬롯머신이 그 안에서 늘고 줄어듦 */}
-      <View style={{ flex: 1, minHeight: 0, gap: short ? 8 : 14 }}>
-        <Slot fill compact={tiny} onWindowHeight={setWinH} spinning={spinning} onPull={draw} disabled={spinning || !pool.length || !!active}>
-          {spinning && reel ? (
+      <View style={{ flex: 1, minHeight: 0, gap: short ? 8 : 14 }} onLayout={(e) => setDrawBox({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}>
+        {/* 뽑기 기계 자리: 기계는 늘 이 칸 안에서만 그려짐 (나중에 기계 외형을 바꿔도 다른 화면 요소를 밀어내지 않게) */}
+        <MachineStage area={{ above, height: above + drawBox.h + padBottom }}>
+        <DrawMachine fill compact={tiny} revealed={!!shown} onWindowHeight={setWinH} spinning={spinning} onPull={draw} pullRef={pullLever} onLand={() => { if (reel) landed(reel.pick); }} disabled={spinning || !pool.length || !!active}>
+          {spinning && reel && !ownReveal ? (
             <SlotReel key={reel.key} names={reel.names} onDone={() => landed(reel.pick)} />
           ) : shown ? (
             <Animated.View style={{ alignItems: "center", gap: 8, transform: [{ scale: pop }] }}>
@@ -219,11 +241,13 @@ export default function Home() {
             // 줄을 정해 둔 안내 문구: 좁은 폰에서 단어 중간이 끊기지 않게 글자를 줄여서 맞춤
             <T size={tiny ? 15 : 17} color="muted" center numberOfLines={emptyText.split("\n").length} adjustsFontSizeToFit minimumFontScale={0.8}>{emptyText}</T>
           )}
-        </Slot>
+        </DrawMachine>
+        </MachineStage>
 
         <View style={{ gap: short ? 8 : 10 }}>
           {/* 맨 아래 줄: 왼쪽 네모 '조건' 버튼(난이도 · 많이 푼 주제 포함 · 관심 분야) + 주제 뽑기 / 공부 시작 · 다시 뽑기 */}
-          <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+          {/* 버튼 줄 높이를 고정: 뽑기 전 · 도는 중 · 뽑은 뒤 버튼이 바뀌어도 위의 슬롯머신 칸 크기가 그대로 */}
+          <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8, height: short ? 58 : 72 }}>
             <DrawOptionsButton
               large={!short}
               level={Number(level) as typeof prefs.level}
@@ -238,7 +262,7 @@ export default function Home() {
               // 조건 버튼까지 세 개라 글자는 한 단계 작게, 좌우 여백은 좁게 (높이는 옆 버튼에 맞춰 늘어남)
               <>
                 <Btn title={`${studyMin}분 공부 시작`} variant="accent" size="md" onPress={start} style={{ flex: 3, ...DRAWN_BTN }} />
-                <Btn title="다시 뽑기" variant="outline" size="md" onPress={draw} style={{ flex: 2, ...DRAWN_BTN }} />
+                <Btn title="다시 뽑기" variant="outline" size="md" onPress={drawByButton} style={{ flex: 2, ...DRAWN_BTN }} />
               </>
             ) : (
               <Btn
@@ -246,13 +270,13 @@ export default function Home() {
                 icon={spinning ? undefined : <Icon name="dice" size={24} />}
                 variant="primary"
                 size={short ? "md" : "lg"}
-                onPress={draw}
+                onPress={drawByButton}
                 disabled={spinning || !pool.length || !!active}
                 style={{ flex: 1 }}
               />
             )}
           </View>
-          {active && <T size={13} color="muted" center>진행 중인 주제를 끝내거나 그만둔 뒤 새로 뽑을 수 있어요.</T>}
+          {active && <T size={13} color={stage === "none" ? "muted" : "ink2"} center style={stage === "none" ? undefined : { backgroundColor: c.paper, borderRadius: 10, overflow: "hidden", paddingVertical: 3 }}>진행 중인 주제를 끝내거나 그만둔 뒤 새로 뽑을 수 있어요.</T>}
         </View>
       </View>
     </Screen>
@@ -261,19 +285,3 @@ export default function Home() {
 
 /** 뽑은 뒤 두 버튼: 좁은 폭에서도 글자가 한 줄에 들어가게 */
 const DRAWN_BTN: ViewStyle = { paddingHorizontal: 8 };
-
-const TOP_H = 28;
-const BOTTOM_H = 16;
-/** 연속 일수 · 보호권 칸: 폭 비율 1, 내용이 길면 글자를 줄여 칸 안에 맞춤 */
-const SMALL_TILE: ViewStyle = { flex: 1, minWidth: 0, paddingHorizontal: 8 };
-
-/** 홈 맨 위 상태 칸: 세 칸이 같은 테두리·여백·높이 */
-function HeaderTile({ onPress, label, style, children }: { onPress: () => void; label: string; style?: ViewStyle; children: ReactNode }) {
-  const c = useColors();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-      style={{ alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderBottomWidth: 3, borderBottomColor: c.paperEdge, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, ...shadow(c, 1), ...style }}>
-      {children}
-    </Pressable>
-  );
-}

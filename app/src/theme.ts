@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { useColorScheme, type ViewStyle } from "react-native";
 import { useActiveThemeId } from "./lib/skins";
 import { paletteFor, type Palette } from "./themes";
@@ -8,8 +9,16 @@ export type Colors = Palette;
 /** 지금 테마의 색. 상점에서 고른 테마가 앱 전체에 적용되고, 클래식은 휴대폰 다크 모드를 따라감 */
 export function useColors(): Colors {
   const scheme = useColorScheme();
-  return paletteFor(useActiveThemeId(), scheme);
+  const base = paletteFor(useActiveThemeId(), scheme);
+  const patch = useContext(ColorPatch);
+  return patch ? { ...base, ...patch } : base;
 }
+
+/**
+ * 화면 일부만 색을 바꿔 쓰기 (예: 어두운 테마에서도 슬롯머신 그림의 크림색 창 안 글자는 진하게).
+ * <ColorPatch.Provider value={{ ink: "#..." }}> 안의 useColors()는 이 값으로 덮어써짐.
+ */
+export const ColorPatch = createContext<Partial<Palette> | null>(null);
 
 /** 화면 바탕: 테마에 그라데이션이 있으면 아주 옅게 깔고, 없으면 단색 */
 export function screenBg(c: Colors): ViewStyle {

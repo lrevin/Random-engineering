@@ -83,6 +83,8 @@ export interface QuizProgress {
   questions: QuizQuestion[];
   /** 고른 답 (4지선다는 보기 번호, OX는 true/false). 아직 안 푼 문제는 배열에 없음 */
   answers: (number | boolean)[];
+  /** 힌트권으로 지운 보기: 문제 번호 → 보기 번호 2개 */
+  hidden?: Record<number, number[]>;
 }
 
 export interface QuizResult {

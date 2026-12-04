@@ -98,7 +98,8 @@ export interface Battle {
   overtime?: Overtime | null;
   results: Record<string, BattleResult>;
   /** 끝나면: 이긴 사람 uid(비기면 null)와 넘어간 경험치 */
-  outcome: { winner: string | null; xp: number } | null;
+  /** shielded: 진 사람이 배틀 보험으로 경험치를 지킴 */
+  outcome: { winner: string | null; xp: number; shielded?: boolean } | null;
   /** 서버 시각 (휴대폰 시계가 달라도 같은 순간에 시작하도록 보정) */
   serverNow: string;
 }
@@ -204,7 +205,7 @@ export const getInbox = () => call<{ incoming: Challenge[]; outgoing?: Challenge
 export const getFriendInfo = (uid: string) => call<FriendInfo>("GET", `/social/friends/${uid}`);
 /** 콕 찌르기: 오늘 아직 공부 안 한 친구에게 알림 (친구마다 하루 1번) */
 export const pokeFriend = (uid: string) => call<{ ok: true; notified: boolean }>("POST", `/social/friends/${uid}/poke`, {});
-/** 친구에게 1:1 배틀 신청 (배틀권 1장 예약, 10분 안에 수락 안 하면 반환). notified: 접속 안 한 친구에게 휴대폰 알림을 보냄 */
+/** 친구에게 1:1 배틀 신청 (배틀권 1장 예약, 3분 안에 수락 안 하면 반환). notified: 접속 안 한 친구에게 휴대폰 알림을 보냄 */
 export const challengeFriend = (uid: string) => call<{ challenge: Challenge; notified: boolean }>("POST", "/battles/challenges", { uid, requestId: Crypto.randomUUID() });
 export const respondChallenge = (id: string, action: "accept" | "decline" | "cancel") =>
   call<{ challenge: Challenge; battle: Battle | null }>("POST", `/battles/challenges/${id}/${action}`, {});

@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { showDialog } from "@/components/Dialog";
 import { Icon } from "@/components/Icon";
+import { MilestoneCard } from "@/components/Milestones";
 import { GearCount } from "@/components/TimeUpSheet";
 import { Btn, Row, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
@@ -121,6 +122,8 @@ export default function Streak() {
         </Row>
         {monthKept > 0 && <T size={12} color="muted" center>{Number(month.slice(5))}월에 {monthKept}일을 보호권·톱니바퀴로 지켰어요</T>}
       </View>
+
+      <MilestoneCard />
 
       {/* 보호권 */}
       <View style={{ backgroundColor: c.paper, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: 16, gap: 12, ...shadow(c, 1) }}>

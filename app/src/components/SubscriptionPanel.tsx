@@ -10,7 +10,7 @@ import {
 } from "@/lib/subscription";
 import { radius, useColors } from "@/theme";
 
-/** 상점 '뽑공 프리미엄' 카드 아래: 회원의 월 구독 (구독하기 · 다음 결제일 · 해지 · 해지 취소) */
+/** 요금제 비교 창 아래: 회원의 월 구독 (구독하기 · 다음 결제일 · 해지 · 해지 취소) */
 export function SubscriptionPanel() {
   const { refreshWallet } = useApp();
   const c = useColors();
@@ -68,8 +68,8 @@ export function SubscriptionPanel() {
       )}
       {(sub.status === "none" || sub.status === "ended") && (
         <>
+          <T size={12} color="muted">카드 등록 시 첫 달 요금이 바로 결제되며 매달 자동 결제돼요. 해지 후에도 남은 기간 동안 이용할 수 있어요.</T>
           <Btn title={sub.available ? `월 ${SUB_PRICE.toLocaleString()}원으로 구독하기` : "결제 준비 중"} variant="accent" size="lg" disabled={!sub.available} loading={busy} onPress={subscribe} />
-          <T size={12} color="muted" center>카드를 등록하면 바로 첫 달이 결제되고 한 달마다 자동으로 결제돼요.{"\n"}언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있어요.</T>
         </>
       )}
       {notice ? <T size={13} color={notice.ok ? "success" : "accent"} weight="semibold" center>{notice.text}</T> : null}

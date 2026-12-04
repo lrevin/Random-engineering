@@ -19,7 +19,7 @@ function harness(screen,initial,api={}){
   '@/components/ui':{Btn:'Btn',Card:'Card',Row:'Row',Screen:'Screen',T:'T',Badge:'Badge',levelTone:()=>''},'@/components/Rank':{LevelBadge:'LevelBadge',TierBadge:'TierBadge',UserLevelBar:'UserLevelBar'},
   '@/components/Icon':{Icon:'Icon'},'@/components/RankUp':{RankUp:'RankUp'},'@/data':{levelText:()=>'',topicById:()=>topic,domainById:()=>({name:'분야'})},
   '@/theme':{useColors:()=>({}),screenBg:()=>({})},'@/lib/rank':{calcRp:()=>({total:20,parts:[]}),userLevel:()=>({level:1}),domainMastery:()=>({points:0,topics:0,index:0,next:null}),TIERS:[{name:'시작'}],DOMAIN_TIER_MIN:[0]},
-  '@/lib/auth':{mysqlAuth:api,authErrorMessage:e=>e.message,isConnectionFailure:e=>e instanceof TypeError},'@/lib/auth-client':{AuthApiError},'@/lib/confirm':{confirmQuit:f=>f()},'@/lib/quiz':{loadOfflineQuiz:async()=>({source:'bank',questions:[{type:'ox',q:'내장 문제',answer:true,explain:'해설',src:'bank'}]})},'@/lib/booster':{boostActive:()=>false},'@/lib/sfx':{},'@/lib/stats':{calcStreak:()=>({today:false,streak:0})},
+  '@/lib/auth':{mysqlAuth:api,authErrorMessage:e=>e.message,isConnectionFailure:e=>e instanceof TypeError},'@/lib/auth-client':{AuthApiError},'@/lib/confirm':{confirmQuit:f=>f()},'@/lib/quiz':{loadOfflineQuiz:async()=>({source:'bank',questions:[{type:'ox',q:'내장 문제',answer:true,explain:'해설',src:'bank'}]})},'@/lib/booster':{boostActive:()=>false},'@/lib/items':{useItems:()=>null,changeGuestItem(){}},'@/lib/sfx':{},'@/lib/stats':{calcStreak:()=>({today:false,streak:0})},
  };
  const source=fs.readFileSync(new URL('../src/app/'+screen+'.tsx',import.meta.url),'utf8');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
