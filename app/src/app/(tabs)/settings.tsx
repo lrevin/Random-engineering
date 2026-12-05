@@ -283,12 +283,17 @@ export default function Settings() {
       )}
 
       <View style={{ gap: 6, marginTop: 4 }}>
+        {/* 로그아웃: 가운데 창에서 이 휴대폰만 · 모든 기기 중 고름 */}
         {mode === "user" && (
-          <Btn title="로그아웃" onPress={() => confirm("로그아웃", "이 휴대폰에서 로그아웃할까요? 기록은 계정에 남아 있어요.", "로그아웃", signOut)} />
-        )}
-        {mode === "user" && (
-          <Btn title="모든 기기에서 로그아웃" variant="ghost" onPress={() => confirm("모든 기기에서 로그아웃", "이 휴대폰과 다른 기기에서 모두 로그아웃할까요?", "로그아웃",
-            () => { signOutAll().catch((e) => showDialog({ title: "로그아웃하지 못했어요", message: authErrorMessage(e), buttons: [{ text: "확인" }] })); })} />
+          <Btn title="로그아웃" onPress={() => showDialog({
+            title: "로그아웃할까요?",
+            message: "기록은 계정에 남아 있어요.",
+            buttons: [
+              { text: "로그아웃", style: "destructive", onPress: signOut },
+              { text: "모든 기기에서 로그아웃", style: "destructive", onPress: () => { signOutAll().catch((e) => showDialog({ title: "로그아웃하지 못했어요", message: authErrorMessage(e), buttons: [{ text: "확인" }] })); } },
+              { text: "취소", style: "cancel" },
+            ],
+          })} />
         )}
         <Btn
           title={mode === "user" ? "회원 탈퇴" : "둘러보기 데이터 지우기"}
