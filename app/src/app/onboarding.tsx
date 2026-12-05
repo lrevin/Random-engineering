@@ -81,7 +81,7 @@ export default function Onboarding() {
   const nextLabel =
     step === 1 ? (domains.length ? `다음 (${domains.length}개 분야)` : "자격증만 할게요")
       : step === 3 ? (certs.length ? `다음 (자격증 ${certs.length}개)` : domains.length ? "준비 중인 자격증 없음" : "자격증을 골라 주세요")
-      : step === 4 ? `다음 (연관 ${related.length}개 추가)` : "다음";
+      : "다음";
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -154,7 +154,7 @@ export default function Onboarding() {
 
         {err ? <T color="accent">{err}</T> : null}
         {step < LAST ? (
-          <Row style={{ flexWrap: "nowrap" }}>
+          <Row style={{ flexWrap: "nowrap", alignItems: "stretch" }}>
             {step > 0 && <Btn title="이전" onPress={() => { setErr(""); setStep(step === 5 && !relatedItems.length ? 3 : step === 3 ? 1 : step - 1); }} style={{ flex: 1 }} size="lg" />}
             <Btn title={nextLabel} variant="primary" size="lg" onPress={next} style={{ flex: 2 }} />
           </Row>
