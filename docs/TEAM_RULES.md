@@ -116,8 +116,8 @@ cd ../api/server && npm test
 
 | 항목 | 값 |
 |---|---|
-| 공개 API | `https://ppobgong.o-r.kr` (Nginx → EC2:8788 → RDS MySQL) |
-| 카카오 개발자 앱 | "뽑공" (앱 ID 1650041), 리다이렉트 `https://ppobgong.o-r.kr/auth/kakao/callback` — [KAKAO_LOGIN_SETUP.md](KAKAO_LOGIN_SETUP.md) |
+| 공개 API | `https://ppobgong.kro.kr` (Nginx → EC2:8788 → RDS MySQL) |
+| 카카오 개발자 앱 | "뽑공" (앱 ID 1650041), 리다이렉트 `https://ppobgong.kro.kr/auth/kakao/callback` — [KAKAO_LOGIN_SETUP.md](KAKAO_LOGIN_SETUP.md) |
 | AdMob | 앱 ID·보상형 광고 단위는 `app/app.json`, `app/src/lib/ads.ts` — [ADMOB_SETUP.md](ADMOB_SETUP.md) |
 | 마지막 마이그레이션 | V14 LLM 생성 작업(2026-11-18 운영 이력 정합화·V11~V13 적용 완료). V1~V14 수정 금지. 다음 번호 V15는 팀 작업과 조율 |
 | Nginx 필수 설정 | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` — 요청 제한이 실제 사용자 주소로 세어지게 ([client-key.mjs](../api/server/client-key.mjs)) |

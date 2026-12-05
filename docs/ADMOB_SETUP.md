@@ -25,7 +25,7 @@
 회원의 톱니바퀴 지급은 **구글이 우리 서버로 직접 알려 줄 때만** 일어나요. 앱이 "봤다"고 보내는 값은 믿지 않아요.
 
 1. 앱이 광고를 요청할 때 `serverSideVerificationOptions.userId`에 회원 id를 넣어요.
-2. 광고를 끝까지 보면 구글이 `GET https://ppobgong.o-r.kr/ads/admob/ssv?...&signature=...&key_id=...`를 보내요.
+2. 광고를 끝까지 보면 구글이 `GET https://ppobgong.kro.kr/ads/admob/ssv?...&signature=...&key_id=...`를 보내요.
 3. 서버(`api/mysql/ad-reward.mjs`)가 하는 일:
    - 구글 공개키로 서명을 확인해요.
    - `transaction_id`로 같은 광고가 두 번 지급되지 않게 막아요.
@@ -35,7 +35,7 @@
 비회원(둘러보기)은 지금처럼 기기 안에서만 지급해요. 표는 새로 만들지 않았어요.
 
 **서버를 배포한 뒤 할 일:**
-- AdMob > 앱 > 광고 단위 "톱니바퀴 보상"(Android, iOS 각각) > 고급 설정 > **서버 측 확인**에 콜백 URL `https://ppobgong.o-r.kr/ads/admob/ssv`를 넣고 "확인"을 눌러요.
+- AdMob > 앱 > 광고 단위 "톱니바퀴 보상"(Android, iOS 각각) > 고급 설정 > **서버 측 확인**에 콜백 URL `https://ppobgong.kro.kr/ads/admob/ssv`를 넣고 "확인"을 눌러요.
   - 이 확인 요청은 user_id 없이 오고, 서명만 맞으면 200을 돌려줘요.
 - (필수) 서버 `.env`의 `ADMOB_REWARDED_UNITS`에 우리 광고 단위 ID 두 개를 쉼표로 넣어요. 비어 있으면 광고 보상을 지급하지 않아요 (다른 AdMob 계정이 우리 주소로 보내는 요청도 구글 서명은 맞기 때문에).
 

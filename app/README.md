@@ -5,7 +5,7 @@
 ## 서버 주소
 
 `.env.example`을 `.env.local`로 복사하고 `EXPO_PUBLIC_API_URL`을 설정합니다.
-팀원용 APK는 `https://ppobgong.o-r.kr`, Android 에뮬레이터의 PC 백엔드는 `http://10.0.2.2:8788`을 사용합니다.
+팀원용 APK는 `https://ppobgong.kro.kr`, Android 에뮬레이터의 PC 백엔드는 `http://10.0.2.2:8788`을 사용합니다.
 DB 비밀번호·JWT_SECRET·AI 비밀 키는 앱 설정에 넣지 않습니다.
 
 ## 개발 및 빌드
