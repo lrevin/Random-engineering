@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { ContentArt, type ContentArtName } from "@/components/ContentArt";
 import { Screen, T, tap } from "@/components/ui";
 import { radius, raised, shadow, useColors } from "@/theme";
@@ -28,7 +28,7 @@ function RankingButton() {
   );
 }
 
-/** 나머지 콘텐츠: 한 줄에 세 개씩 들어가는 정사각형 버튼 (그림 + 이름) */
+/** 나머지 콘텐츠: 한 줄에 두 개씩 들어가는 정사각형 버튼 (그림 + 이름) */
 function ContentTile({ item, size }: { item: Item; size: number }) {
   const c = useColors();
   return (
@@ -60,13 +60,12 @@ const ITEMS: Item[] = [
   { art: "atlas", title: "분야 지도", label: "분야 지도 보러 가기", go: () => router.push("/atlas") },
 ];
 
-/** 콘텐츠 탭: 맨 위 랭킹(고정) + 아래 콘텐츠 정사각형 버튼 3열 */
+/** 콘텐츠 탭: 맨 위 랭킹(고정) + 아래 콘텐츠 정사각형 버튼 2열 (넘치면 스크롤) */
 export default function Arena() {
   const c = useColors();
-  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [w, setW] = useState(0);
   const GAP = 12;
-  // 칸 아래 입체 두께(5)까지 넣어 계산
-  const tile = Math.floor(Math.min((area.w - GAP * 2) / 3, (area.h - GAP * 2 - 18) / 3));
+  const tile = Math.floor((w - GAP) / 2);
   return (
     <Screen edges={["top"]}>
       {/* 고정 머리: 제목 + 구분선 (상점과 같은 모양) */}
@@ -75,14 +74,12 @@ export default function Arena() {
         <View style={{ height: 1.5, backgroundColor: c.line, borderRadius: 1 }} />
       </View>
       <RankingButton />
-      {/* 남은 자리에 3줄 × 3칸이 스크롤 없이 다 들어가도록 칸 크기를 맞춤 */}
-      <View style={{ flex: 1, alignItems: "center" }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {area.w > 0 && (
-          <View style={{ width: tile * 3 + GAP * 2, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: GAP }}>
-            {ITEMS.map((it) => <ContentTile key={it.art} item={it} size={tile} />)}
-          </View>
-        )}
-      </View>
+      {/* 한 줄에 두 칸: 칸 크기는 화면 너비에 맞추고, 넘치는 줄은 스크롤 */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+        <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: GAP, rowGap: GAP }}>
+          {w > 0 && ITEMS.map((it) => <ContentTile key={it.art} item={it} size={tile} />)}
+        </View>
+      </ScrollView>
     </Screen>
   );
 }
