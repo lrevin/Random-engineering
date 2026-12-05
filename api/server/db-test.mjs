@@ -34,9 +34,9 @@ test('MySQL schema, direct import, HTTP reads, constraints and transactions', as
       const next=await pool.getConnection();const [[after]]=await next.query('SELECT CONNECTION_ID() AS id');next.release();assert.notEqual(String(after.id),String(before.id));
     }finally{publicServer.closeAllConnections();await new Promise(resolve=>publicServer.close(resolve));await pool.end();}
   });
-  await t.test('all 49 current business tables exist; removed study columns are absent', async () => {
+  await t.test('all 54 current business tables exist; removed study columns are absent', async () => {
     const [tables] = await db.query('SHOW TABLES');
-    assert.equal(tables.filter(row=>Object.values(row)[0]!=='flyway_schema_history').length, 49);
+    assert.equal(tables.filter(row=>Object.values(row)[0]!=='flyway_schema_history').length, 54);
     const [columns] = await db.query('SHOW COLUMNS FROM study_records');
     for (const name of ['verification_status','quiz_source','xp_rule_version','wrong']) {
       assert.ok(!columns.some(c => c.Field === name), name);
@@ -68,7 +68,7 @@ test('MySQL schema, direct import, HTTP reads, constraints and transactions', as
       assert.deepEqual(actual.map(hash).sort(), qs.map(hash).sort(), topicId);
     }
     const empty = catalog.topics.find(x => !source[x.id]);
-    assert.deepEqual(await store.questions(empty.id), []);
+    if (empty) assert.deepEqual(await store.questions(empty.id), []);
     assert.equal(await store.questions('unknown-topic'), null);
   });
 

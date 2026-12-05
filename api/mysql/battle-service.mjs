@@ -50,7 +50,7 @@ export function createBattleService({auth,connectionFactory=connect,now=()=>new 
  }
  async function questions(db,topicId){
   const [rows]=await db.execute(`SELECT q.id,d.type,d.body,d.choices,d.answer,d.explanation FROM questions q JOIN question_details d ON d.question_id=q.id
-   WHERE q.topic_id=? AND q.source='bank' AND q.status='published' AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY RAND() LIMIT 10`,[topicId]);
+   WHERE q.topic_id=? AND q.source='bank' AND q.status='published' AND d.type IN ('mc','ox') AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY RAND() LIMIT 10`,[topicId]);
   return rows.map(r=>{const q={questionId:r.id,type:r.type,q:r.body,answer:json(r.answer),explain:r.explanation,src:'bank'};if(r.type==='mc'){const cs=json(r.choices),order=[0,1,2,3];for(let i=3;i>0;i--){const j=randomInt(i+1);[order[i],order[j]]=[order[j],order[i]];}q.choices=order.map(i=>cs[i]);q.answer=order.indexOf(q.answer);}return q;});
  }
  async function save(db,b){b.revision=(b.revision??0)+1;await db.execute('UPDATE battles SET status=?,state_json=?,finished_at=? WHERE id=?',[b.status,JSON.stringify(b),b.status==='accepted'?null:now(),b.id]);}

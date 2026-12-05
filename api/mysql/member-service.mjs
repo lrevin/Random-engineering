@@ -116,6 +116,13 @@ export function createMemberService({auth,connectionFactory=connect,now=()=>new 
    if(!(await push.register(db,id,body?.token,body?.platform)))throw new AuthError('invalid_request',400);
    return {ok:true};
   }),
+  /** 알림 골라 받기: 끈 종류 읽기 · 바꾸기 (body가 없으면 읽기) */
+  notifications:(header,body)=>member(header,async(db,id)=>{
+   if(!push)return {off:[]};
+   const off=body?await push.setOffKinds(db,id,body.off):await push.offKinds(db,id);
+   if(!off)throw new AuthError('invalid_request',400);
+   return {off};
+  }),
   wallet:header=>member(header,wallet),
   operate:(header,body)=>member(header,async(db,id)=>{
    const {requestId,action,payload={}}=body??{};

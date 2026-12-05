@@ -1,19 +1,18 @@
 // 오답 보스전 (규칙 숫자는 boss-policy.mjs)
 // - 문제: 내 관심 분야를 고른 사람들이 최근 60일 동안 그 분야 주제에서 많이 틀린 문제 50개 (모자라면 그 분야 문제 은행에서 채움)
-// - 한 주(월~일, 한국 시간)에 한 판. 30번 맞히면 클리어, 20번 틀리면 실패. 정답은 서버만 앎
-// - 보상: 클리어하면 남은 체력이 많을수록 톱니바퀴 · XP가 많고, 0.01% 확률로 전용 테마
+// - 3일에 한 판 (boss_runs.week_start = 판을 시작한 한국 날짜). 30번 맞히면 클리어, 20번 틀리면 실패. 정답은 서버만 앎
+// - 보상: 클리어하면 남은 체력이 많을수록 톱니바퀴 · XP가 많고, 5% 확률로 전용 테마
 import {randomUUID,randomInt} from 'node:crypto';
 import {connect,transaction} from '../server/db.mjs';
 import {AuthError} from '../server/auth.mjs';
 import {walletState} from './wallet-state.mjs';
-import {weekStartKst} from './team-policy.mjs';
-import {BOSS_QUESTIONS,CLEAR_HITS,BOSS_HIT,PLAYER_HP,POOL_DAYS,BOSS_THEME,BOSS_THEME_ODDS,bossReward,rollBossTheme,buildBoss,applyBossAnswer} from './boss-policy.mjs';
+import {BOSS_QUESTIONS,CLEAR_HITS,BOSS_HIT,PLAYER_HP,POOL_DAYS,BOSS_THEME,BOSS_THEME_ODDS,BOSS_EVERY_DAYS,kstDate,addDays,bossReward,rollBossTheme,buildBoss,applyBossAnswer} from './boss-policy.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const json=v=>typeof v==='string'?JSON.parse(v):v;
 const snap=r=>({type:r.type,q:r.body,choices:r.choices==null?undefined:json(r.choices),answer:json(r.answer),explain:r.explanation});
 
 /** 주제 t가 관심 분야(? = JSON 배열, 두 번 넣음)에 드는지: 세부 분야 id 또는 자격증 id */
-const TOPIC_IN=`(JSON_CONTAINS(?,JSON_QUOTE(t.category_id)) OR EXISTS(SELECT 1 FROM certificate_subject_items ci JOIN certificate_subjects cs ON cs.id=ci.subject_id
+export const TOPIC_IN=`(JSON_CONTAINS(?,JSON_QUOTE(t.category_id)) OR EXISTS(SELECT 1 FROM certificate_subject_items ci JOIN certificate_subjects cs ON cs.id=ci.subject_id
  WHERE JSON_CONTAINS(?,JSON_QUOTE(cs.certificate_id)) AND (ci.category_id=t.category_id OR ci.topic_id=t.id)))`;
 
 export function createBossService({auth,connectionFactory=connect,now=()=>new Date(),rand=randomInt}={}){
@@ -21,7 +20,7 @@ export function createBossService({auth,connectionFactory=connect,now=()=>new Da
   const claims=await auth.verifyAccess(header),db=await connectionFactory();
   try{return await transaction(db,async()=>{const [[user]]=await db.execute('SELECT id,status,auth_version FROM users WHERE id=? FOR UPDATE',[claims.sub]);if(!user||user.status!=='active'||user.auth_version!==claims.av)throw new AuthError('unauthorized',401);return action(db,user.id);});}finally{await db.end();}
  }
- const week=()=>weekStartKst(now());
+ const today=()=>kstDate(now());
  async function interests(db,id){const [[p]]=await db.execute('SELECT interests FROM profiles WHERE user_id=?',[id]);const v=p?json(p.interests):[];return Array.isArray(v)?v.filter(x=>typeof x==='string'):[];}
  /** 관심 분야가 겹치는 사람들이 많이 틀린 문제 (문제 id, 없으면 문제 글로 묶음) */
  async function hot(db,mine){
@@ -44,7 +43,8 @@ export function createBossService({auth,connectionFactory=connect,now=()=>new Da
    WHERE q.status='published' AND d.type IN ('mc','ox') AND ${TOPIC_IN} ORDER BY RAND() LIMIT 150`,[list,list]);
   return rows.map(r=>({topic:r.topic,snapshot:snap(r)}));
  }
- async function thisWeek(db,id){const [[r]]=await db.execute('SELECT * FROM boss_runs WHERE user_id=? AND week_start=?',[id,week()]);return r??null;}
+ /** 최근 3일 안에 시작한 판 (없으면 새로 도전할 수 있음) */
+ async function current(db,id){const [[r]]=await db.execute('SELECT * FROM boss_runs WHERE user_id=? AND week_start>? ORDER BY week_start DESC LIMIT 1',[id,addDays(today(),-BOSS_EVERY_DAYS)]);return r??null;}
  const runView=run=>{
   const qs=json(run.questions),item=run.status==='issued'?qs[run.next_position]:null;
   return {runId:run.id,status:run.status,bossHp:Number(run.boss_hp),bossMaxHp:Number(run.boss_max_hp),playerHp:Number(run.player_hp),
@@ -53,13 +53,12 @@ export function createBossService({auth,connectionFactory=connect,now=()=>new Da
    reward:run.status==='issued'?null:{gears:Number(run.reward_gears),xp:Number(run.reward_xp),theme:Number(run.rare_drop)?BOSS_THEME:null}};
  };
  async function status(db,id){
-  const start=week(),end=new Date(start+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+6);
-  const run=await thisWeek(db,id),[[theme]]=await db.execute("SELECT 1 AS ok FROM member_cosmetics WHERE user_id=? AND item_type='skin' AND item_id=?",[id,BOSS_THEME]);
+  const run=await current(db,id),start=run?run.week_start:today(),[[theme]]=await db.execute("SELECT 1 AS ok FROM member_cosmetics WHERE user_id=? AND item_type='skin' AND item_id=?",[id,BOSS_THEME]);
   const mine=await interests(db,id);
-  return {week:{start,end:end.toISOString().slice(0,10)},interests:mine,run:run?{runId:run.id,status:run.status}:null,ownsTheme:!!theme,
+  return {week:{start,end:addDays(start,BOSS_EVERY_DAYS-1)},interests:mine,run:run?{runId:run.id,status:run.status}:null,ownsTheme:!!theme,
    rules:{questions:BOSS_QUESTIONS,clearHits:CLEAR_HITS,playerHp:PLAYER_HP,themeOdds:BOSS_THEME_ODDS}};
  }
- /** 끝난 판 정산: 클리어면 보상 + 0.01% 테마 추첨 */
+ /** 끝난 판 정산: 클리어면 보상 + 5% 테마 추첨 */
  async function settle(db,id,run,state){
   let reward={gears:0,xp:0},drop=false;
   if(state.status==='cleared'){
@@ -76,10 +75,10 @@ export function createBossService({auth,connectionFactory=connect,now=()=>new Da
  }
  return {
   status:header=>member(header,(db,id)=>status(db,id)),
-  /** 이번 주 판 시작 (같은 requestId · 이번 주에 이미 시작한 판이면 그 판을 돌려줌) */
+  /** 판 시작 (같은 requestId · 최근 3일 안에 시작해 진행 중인 판이면 그 판을 돌려줌) */
   start:(header,body)=>member(header,async(db,id)=>{
    if(!UUID.test(body?.requestId??''))throw new AuthError('invalid_request',400);
-   const old=await thisWeek(db,id);
+   const old=await current(db,id);
    if(old){if(old.status!=='issued'&&old.request_id!==body.requestId)throw new AuthError('boss_week_used',409);return runView(old);}
    const mine=await interests(db,id);if(!mine.length)throw new AuthError('boss_no_interest',409);
    const questions=buildBoss(await hot(db,mine),await fill(db,mine),rand);
@@ -87,7 +86,7 @@ export function createBossService({auth,connectionFactory=connect,now=()=>new Da
    const hp=CLEAR_HITS*BOSS_HIT;
    const run={id:randomUUID(),status:'issued',boss_hp:hp,boss_max_hp:hp,player_hp:PLAYER_HP,next_position:0,questions};
    await db.execute('INSERT INTO boss_runs(id,user_id,request_id,week_start,questions,boss_hp,boss_max_hp,player_hp,started_at) VALUES (?,?,?,?,?,?,?,?,?)',
-    [run.id,id,body.requestId,week(),JSON.stringify(questions),hp,hp,PLAYER_HP,now()]);
+    [run.id,id,body.requestId,today(),JSON.stringify(questions),hp,hp,PLAYER_HP,now()]);
    return runView(run);
   }),
   /** 답 하나: 같은 자리에 같은 답을 다시 보내면 같은 결과 */

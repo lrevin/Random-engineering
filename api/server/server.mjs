@@ -9,6 +9,12 @@ import {speedRoutes} from '../mysql/speed-http.mjs';
 import {createTeamService} from '../mysql/team-service.mjs';
 import {teamRoutes} from '../mysql/team-http.mjs';
 import {createBossService} from '../mysql/boss-service.mjs';
+import {createLeagueService} from '../mysql/league-service.mjs';
+import {leagueRoutes} from '../mysql/league-http.mjs';
+import {createTowerService} from '../mysql/tower-service.mjs';
+import {towerRoutes} from '../mysql/tower-http.mjs';
+import {createReportService} from '../mysql/report-service.mjs';
+import {reportRoutes} from '../mysql/report-http.mjs';
 process.env.TZ = 'Asia/Seoul';
 import {createMemberService} from '../mysql/member-service.mjs';
 import {memberRoutes} from '../mysql/member-http.mjs';
@@ -17,7 +23,7 @@ import { hash, loadBank, loadTopics } from '../shared/question-store.mjs';
 import { closeSharedPool, createReadPool, safeError, useSharedPool } from './db.mjs';
 import { databaseStore } from './db-store.mjs';
 import { createAuth } from './auth.mjs';
-import { authRoutes } from './auth-http.mjs';
+import { authRoutes, createLoginGuard } from './auth-http.mjs';
 import { kakaoRoutes } from './kakao.mjs';
 import { adRewardRoutes, createAdRewardService } from '../mysql/ad-reward.mjs';
 import { createAccountService } from '../mysql/account-service.mjs';
@@ -54,13 +60,21 @@ export function createServer({ topics = loadTopics(), bank, store, auth, authLim
   const handleSpeed=auth ? speedRoutes(createSpeedService({auth})) : null;
   // 스터디 팀 · 오답 보스전
   const handleTeam=auth ? teamRoutes(createTeamService({auth}),createBossService({auth})) : null;
+  // 주간 리그
+  const handleLeague=auth ? leagueRoutes(createLeagueService({auth})) : null;
+  // 지식의 탑 (한 달에 한 번)
+  const handleTower=auth ? towerRoutes(createTowerService({auth})) : null;
+  // 문제 오류 신고
+  const handleReport=auth ? reportRoutes(createReportService({auth})) : null;
   const handleMember=auth ? memberRoutes(createMemberService({auth,push})) : null;
-  const handleAuth=auth ? authRoutes(auth,{limits:authLimits}) : null;
+  // 비밀번호 실패 횟수는 로그인과 탈퇴 취소가 같이 셈
+  const guard=createLoginGuard();
+  const handleAuth=auth ? authRoutes(auth,{limits:authLimits,guard}) : null;
   // 카카오 로그인: KAKAO_REST_API_KEY, KAKAO_REDIRECT_URI 환경변수가 있을 때만 켜짐
   const handleKakao=auth ? kakaoRoutes(auth,kakao) : null;
   // AdMob 보상형 광고 서버 측 확인 (구글이 직접 호출)
   const handleAds=auth ? adRewardRoutes(createAdRewardService()) : null;
-  const handleAccount=auth ? accountRoutes(createAccountService({auth})) : null;
+  const handleAccount=auth ? accountRoutes(createAccountService({auth}),{guard}) : null;
   const handleRecords=auth ? recordRoutes(createRecordService({auth})) : null;
   // 분야별 전체 유저 랭킹
   const handleLeaderboard=auth ? leaderboardRoutes(createLeaderboardService({auth})) : null;
@@ -96,6 +110,9 @@ export function createServer({ topics = loadTopics(), bank, store, auth, authLim
     if(handleBattle && await handleBattle(req,pathname,send)) return;
     if(handleSpeed && await handleSpeed(req,pathname,send)) return;
     if(handleTeam && await handleTeam(req,pathname,send)) return;
+    if(handleLeague && await handleLeague(req,pathname,send)) return;
+    if(handleTower && await handleTower(req,pathname,send)) return;
+    if(handleReport && await handleReport(req,pathname,send)) return;
     if(handleMember && await handleMember(req,pathname,send)) return;
     if(handleKakao && await handleKakao(req,pathname,send)) return;
     if(handleAds && await handleAds(req,pathname,send)) return;

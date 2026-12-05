@@ -25,7 +25,7 @@ export function databaseStore(db) {
         JOIN question_details d ON d.question_id=q.id WHERE q.topic_id=? AND q.source='bank' AND q.status='published'
         AND EXISTS (SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id
           WHERE i.question_id=q.id AND i.topic_id=q.topic_id AND f.status='published') ORDER BY q.id`, [topicId]);
-      return rows.map(r => ({ type:r.type, q:r.body, ...(r.type==='mc' ? { choices:json(r.choices) } : {}), answer:json(r.answer), explain:r.explanation }));
+      return rows.map(r => ({ type:r.type, q:r.body, ...(r.type==='ox' ? {} : { choices:json(r.choices) }), answer:json(r.answer), explain:r.explanation }));
     },
   };
 }

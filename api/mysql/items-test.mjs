@@ -9,6 +9,7 @@ import {createMemberService} from './member-service.mjs';
 import {createRecordService} from './record-service.mjs';
 import {purgeExpiredAccounts} from './account-service.mjs';
 import {ITEMS} from './purchase-policy.mjs';
+import {wrongAnswer} from './test-answers.mjs';
 test('아이템 구매 · 상한 · 힌트 · 변형 문제권',async t=>{
  const db=await connect(),auth=createAuth({secret:randomBytes(48).toString('base64url')});
  const a=await auth.signup({email:randomUUID()+'@example.com',password:'Password!123'}),h='Bearer '+a.accessToken;
@@ -35,7 +36,7 @@ test('아이템 구매 · 상한 · 힌트 · 변형 문제권',async t=>{
   await assert.rejects(review(),{code:'review_not_due'});assert.equal((await wallet()).state.reviewTickets,5);
   const s=await activity.issue(h,{requestId:randomUUID(),purpose:'study',topicId:'ds-01',studySec:0});
   const q=await activity.event(h,s.id,{requestId:randomUUID(),event:'quiz'});clock=new Date(+clock+60000);
-  const wrong=x=>x.type==='mc'?(x.answer+1)%4:!x.answer;
+  const wrong=x=>wrongAnswer(x);
   const r=await records.upload(h,{records:[{id:q.id,attemptId:q.id,topicId:q.topicId,memo:'',studySec:0,score:0,total:7,studiedAt:clock.toISOString(),items:q.items.map(i=>({question:i.question,answer:wrong(i.question)}))}]});assert.equal(r.results[0].ok,true,JSON.stringify(r));
   const id=randomUUID(),x=await review(id);assert.equal(x.items.length,7);await review(id);assert.equal((await wallet()).state.reviewTickets,4);
   const old=q.items.map(i=>i.question.q),next=x.items.map(i=>i.question.q);

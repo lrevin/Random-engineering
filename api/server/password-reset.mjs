@@ -1,7 +1,7 @@
 import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { connect, transaction } from './db.mjs';
-import { AuthError, normalizeEmail } from './auth.mjs';
+import { AuthError, normalizeEmail, revokeAllSessions } from './auth.mjs';
 import { readJsonBody } from './auth-http.mjs';
 import { clientIp, overLimit } from './client-key.mjs';
 
@@ -56,9 +56,7 @@ export function createPasswordReset({ mailer, connectionFactory = connect, now =
         await db.execute('SELECT id FROM users WHERE id=? FOR UPDATE', [r.user_id]);
         await db.execute("UPDATE auth_identities SET password_hash=? WHERE user_id=? AND provider='email'", [hash, r.user_id]);
         // 다른 기기의 로그인을 모두 끊음 (예전 비밀번호로 들어온 사람이 계속 쓰지 못하게)
-        await db.execute('UPDATE users SET auth_version=auth_version+1 WHERE id=?', [r.user_id]);
-        await db.execute('UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP(3)) WHERE user_id=?', [r.user_id]);
-        await db.execute('UPDATE refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id SET t.revoked_at=COALESCE(t.revoked_at,UTC_TIMESTAMP(3)) WHERE s.user_id=?', [r.user_id]);
+        await revokeAllSessions(db, r.user_id);
         await db.execute('UPDATE password_resets SET used_at=? WHERE id=?', [now(), r.id]);
         return { ok: true };
       })).then((r) => { if (r.error) throw new AuthError(r.error, 400); return r; });

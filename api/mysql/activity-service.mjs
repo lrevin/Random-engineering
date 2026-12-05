@@ -21,7 +21,10 @@ const shuffle=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=randomInt
 export async function questions(db,topicId,count,avoid=new Set(),exclude=new Set(),{multipleChoiceOnly=false}={}){
  const [[t]]=await db.execute('SELECT t.*,c.name_ko AS category_name,c.domain_id FROM topics t JOIN categories c ON c.id=t.category_id WHERE t.id=?',[topicId]);if(!t)fail('unknown_topic',400);
  const [rows]=await db.execute(`SELECT q.id,d.type,d.body,d.choices,d.answer,d.explanation FROM questions q JOIN question_details d ON d.question_id=q.id WHERE q.topic_id=? AND q.source='bank' AND q.status='published' ${multipleChoiceOnly?"AND d.type='mc' AND JSON_LENGTH(d.choices)=4":''} AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY q.id`,[topicId]);
- const result=shuffle(rows.filter(q=>!exclude.has(q.body.trim().normalize('NFC')))).sort((a,b)=>Number(avoid.has(a.body))-Number(avoid.has(b.body))).slice(0,count).map(q=>({topicId,questionId:q.id,question:{type:q.type,q:q.body,...(q.type==='mc'?{choices:parse(q.choices)}:{}),answer:parse(q.answer),explain:q.explanation,src:'bank'}}));
+ const ranked=shuffle(rows.filter(q=>!exclude.has(q.body.trim().normalize('NFC')))).sort((a,b)=>Number(avoid.has(a.body))-Number(avoid.has(b.body)));
+ // 순서 · 짝 맞추기는 있으면 꼭 하나만 섞는다.
+ const special=ranked.filter(q=>q.type==='order'||q.type==='match').slice(0,1),plain=ranked.filter(q=>q.type==='mc'||q.type==='ox');
+ const result=shuffle([...special,...plain].slice(0,count)).map(q=>({topicId,questionId:q.id,question:{type:q.type,q:q.body,...(q.type==='ox'?{}:{choices:parse(q.choices)}),answer:parse(q.answer),explain:q.explanation,src:'bank'}}));
  const info=catalog[topicId],hint=info?.hint??`${t.name_ko}은(는) ${t.category_name} 분야의 주제입니다.`;
  for(let n=result.length;n<count;n++){
   const seed=randomUUID(),material={name:t.name_ko,hint,category:t.category_name,distractors:[...new Set(shuffle(Object.entries(catalog).filter(([id,x])=>id!==topicId&&x.ko!==t.name_ko).map(([,x])=>x.ko)))].slice(0,3)};
@@ -35,12 +38,12 @@ export function reproducePractice(material,seed,position){
  if(choices.length!==4||new Set(choices).size!==4)fail('questions_unavailable');
  return {type:'mc',q:`다음 설명에 해당하는 주제를 고르세요. (${position})\n${material.hint}`.slice(0,400),choices,answer:choices.indexOf(material.name),explain:material.hint.slice(0,400),src:'offline',generatorVersion:'topic-v1',seed,material};
 }
-/** 오답 변형: 같은 주제 · 같은 유형의 다른 기본 문제. 남은 문제가 없으면 원래 문제의 보기 순서만 바꿈 */
+/** 오답 변형: 같은 주제 · 같은 유형의 다른 기본 문제 (순서 · 짝 맞추기는 주제마다 몇 개뿐이라 없으면 4지선다). 남은 문제가 없으면 원래 문제의 보기 순서만 바꿈 */
 async function variant(db,wrong,used){
  const original=parse(wrong.question_snapshot);
- const [rows]=await db.execute(`SELECT q.id,d.type,d.body,d.choices,d.answer,d.explanation FROM questions q JOIN question_details d ON d.question_id=q.id WHERE q.topic_id=? AND q.source='bank' AND q.status='published' AND d.type=? ${original.type==='mc'?'AND JSON_LENGTH(d.choices)=4':''} AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY q.id`,[wrong.topic_id,original.type]);
- const next=shuffle(rows).find(q=>q.body!==original.q&&!used.has(q.body));
- const question=next?{type:next.type,q:next.body,...(next.type==='mc'?{choices:parse(next.choices)}:{}),answer:parse(next.answer),explain:next.explanation,src:'bank'}:original;
+ const [rows]=await db.execute(`SELECT q.id,d.type,d.body,d.choices,d.answer,d.explanation FROM questions q JOIN question_details d ON d.question_id=q.id WHERE q.topic_id=? AND q.source='bank' AND q.status='published' AND d.type IN (?,?) ${original.type==='mc'?'AND JSON_LENGTH(d.choices)=4':''} AND EXISTS(SELECT 1 FROM question_file_items i JOIN question_files f ON f.id=i.file_id WHERE i.question_id=q.id AND f.status='published') ORDER BY q.id`,[wrong.topic_id,original.type,original.type==='ox'?'ox':'mc']);
+ const next=shuffle(rows).sort((a,b)=>Number(b.type===original.type)-Number(a.type===original.type)).find(q=>q.body!==original.q&&!used.has(q.body));
+ const question=next?{type:next.type,q:next.body,...(next.type==='ox'?{}:{choices:parse(next.choices)}),answer:parse(next.answer),explain:next.explanation,src:'bank'}:original;
  used.add(question.q);
  // 보충 문제(offline)는 재료·시드로 재현하므로 보기 순서를 바꾸지 않는다.
  if(question.type==='mc'&&question.src!=='offline'){const order=shuffle(question.choices.map((_,i)=>i)),choices=question.choices;question.choices=order.map(i=>choices[i]);question.answer=order.indexOf(question.answer);}

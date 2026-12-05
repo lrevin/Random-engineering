@@ -8,13 +8,16 @@ export const BOSS_MAX_HP = CLEAR_HITS * BOSS_HIT;
 /** 내 체력 100, 틀릴 때마다 -5 → 20번 틀리면 실패 */
 export const PLAYER_HP = 100;
 export const PLAYER_HIT = 5;
-/** 한 주(월~일, 한국 시간)에 한 판 */
-export const BOSS_RUNS_PER_WEEK = 1;
+/** 3일에 한 판: 시작한 날부터 3일째 되는 날 0시(한국 시간)에 다시 도전 */
+export const BOSS_EVERY_DAYS = 3;
+/** 한국 날짜 'YYYY-MM-DD' */
+export const kstDate = (now) => new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+export const addDays = (date, n) => new Date(Date.parse(date + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 /** 집계 기간: 최근 60일 오답 */
 export const POOL_DAYS = 60;
-/** 클리어 전용 테마와 확률 (1/10000 = 0.01%) */
+/** 클리어 전용 테마와 확률 (1/20 = 5%) */
 export const BOSS_THEME = 'eclipse';
-export const BOSS_THEME_ODDS = 10000;
+export const BOSS_THEME_ODDS = 20;
 
 /** 남은 체력이 많을수록 보상이 큼: 100 → 톱니바퀴 100 · 200 XP, 50 → 70 · 140, 5 → 43 · 86 */
 export function bossReward(hp) {
@@ -23,7 +26,7 @@ export function bossReward(hp) {
   return { gears: Math.round(40 + 60 * k), xp: Math.round(80 + 120 * k) };
 }
 
-/** 0.01% 추첨: randomInt(n) 은 0 이상 n 미만 정수 */
+/** 5% 추첨: randomInt(n) 은 0 이상 n 미만 정수 */
 export const rollBossTheme = (randomInt) => randomInt(BOSS_THEME_ODDS) === 0;
 
 /** 저장된 문제 모양(quiz_attempt_items.question_snapshot) → 보스 문제 (4지선다 · O/X만) */
