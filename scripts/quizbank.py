@@ -95,8 +95,14 @@ def check_question(q):
             errs.append("ox answer must be true/false")
         if "choices" in q:
             errs.append("ox must not have choices")
+    elif q.get("type") in ("order", "match"):  # 순서 · 짝 맞추기 (scripts/arrange_bank.mjs 가 만듦)
+        n, ch, ans = (4 if q["type"] == "order" else 8), q.get("choices"), q.get("answer")
+        if not (isinstance(ch, list) and len(ch) == n and all(isinstance(c, str) and c.strip() and len(c) <= 200 for c in ch) and len(set(ch)) == n):
+            errs.append(f"choices must be {n} different strings")
+        if not isinstance(ans, int) or isinstance(ans, bool) or sorted(str(ans).zfill(4)) != list("0123"):
+            errs.append("answer must be an arrangement of 0-3")
     else:
-        errs.append("type must be mc or ox")
+        errs.append("type must be mc, ox, order or match")
     return errs + style_issues(q)
 
 
