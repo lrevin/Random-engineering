@@ -7,7 +7,7 @@ export async function verifyBankItems(db,topicId,items){
  for(const item of items){
   if(item.question.src!=='bank')continue;
   const q=item.question;
-  const match=rows.find(r=>r.type===q.type&&r.body===q.q&&r.explanation===q.explain&&(q.type==='ox'?json(r.answer)===q.answer:
+  const match=rows.find(r=>r.type===q.type&&r.body===q.q&&r.explanation===q.explain&&(q.type==='ox'?json(r.answer)===q.answer:q.type!=='mc'?json(r.answer)===q.answer&&JSON.stringify(json(r.choices))===JSON.stringify(q.choices):
    JSON.stringify([...json(r.choices)].sort())===JSON.stringify([...q.choices].sort())&&json(r.choices)[json(r.answer)]===q.choices[q.answer]));
   if(!match)throw new AuthError('bank_question_mismatch',400);
   if(seen.has(match.id))throw new AuthError('duplicate_question',400);

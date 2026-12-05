@@ -19,7 +19,7 @@ export interface ThemeDef {
   price: number;
   /** 프리미엄 멤버십 전용 (팔지 않음, 프리미엄인 동안 쓸 수 있음. 서버 purchase-policy.mjs PREMIUM_THEMES와 같음) */
   premium?: boolean;
-  /** 오답 보스전 클리어 보상으로만 얻음 (팔지 않음, 0.01% 확률. 서버 team-policy.mjs BOSS_THEME) */
+  /** 오답 보스전 클리어 보상으로만 얻음 (팔지 않음, 5% 확률. 서버 boss-policy.mjs BOSS_THEME) */
   boss?: boolean;
 }
 

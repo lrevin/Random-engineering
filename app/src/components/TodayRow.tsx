@@ -1,25 +1,26 @@
 import {useRewardStatus} from "@/lib/useRewardStatus";
 import {topicById} from "@/data";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { domainById, levelText, type Topic } from "@/data";
 import { finishedTopics, readCachedActivity } from "@/lib/activity-cache";
 import { useApp } from "@/lib/app-state";
-import { domainMastery, maxRpFor } from "@/lib/rank";
+import { domainMastery, maxRpFor, TIERS } from "@/lib/rank";
 import { DAILY_MIN_CORRECT, DAILY_TOPIC_GEARS, dailyDone, dailyKey, dailyTopic } from "@/lib/daily";
 import { studyMinutesFor } from "@/lib/economy";
+import { updateHomeWidget } from "@/lib/home-widget";
 import { prefetchQuiz } from "@/lib/quiz";
+import { addDays, calcStreak, dateKey } from "@/lib/stats";
 import { dueTopics, readRecallLog, type RecallLog } from "@/lib/recall";
 import { radius, raised, shadow, useColors } from "@/theme";
 import { useQuests } from "./Quests";
-import { DomainIcon, Icon } from "./Icon";
-import { Badge, Btn, levelTone, T, tap } from "./ui";
-import { TierBadge } from "./Rank";
+import { DomainIcon, Icon, TierIcon } from "./Icon";
+import { Btn, T, tap } from "./ui";
 
 /** 홈의 세 칸: 왼쪽 큰 칸 오늘의 주제 | 오른쪽 위아래로 퀘스트 · 오늘의 복습 */
 export function TodayRow({ compact }: { compact?: boolean } = {}) {
-  const { mode, catalogVersion, records, active, setActive, prefs, premium, questClaims, claimQuest, uid } = useApp();
+  const { mode, catalogVersion, records, active, setActive, prefs, premium, questClaims, claimQuest, uid, keptDays, freezes } = useApp();
   const c = useColors();
   const day = new Date().toDateString();
   const {rewards}=useRewardStatus();
@@ -28,6 +29,11 @@ export function TodayRow({ compact }: { compact?: boolean } = {}) {
   const done = mode==='user'?!!rewards?.daily.done:dailyDone(topic??null, records);
   const rewardKey=mode==='user'&&rewards?`daily-topic:${rewards.day}`:dailyKey();
   const claimed = questClaims.includes(rewardKey);
+  // 홈 화면 위젯: 연속 일수는 오늘 공부했으면 내일까지, 아니면 오늘까지(보호권 수만큼 더) 이어짐
+  useEffect(() => {
+    const today = dateKey(new Date()), s = calcStreak(records, new Date(), keptDays);
+    updateHomeWidget({ streak: s.streak, aliveUntil: addDays(today, (s.today ? 1 : 0) + freezes), day: today, topic: topic?.ko ?? "", done });
+  }, [records, keptDays, freezes, topic, done, day]);
   const [log, setLog] = useState<RecallLog>({});
   const [open, setOpen] = useState(false);
   /** 회원: 끝냈지만 아직 서버로 보내기 전인 복습 주제 */
@@ -97,7 +103,7 @@ export function TodayRow({ compact }: { compact?: boolean } = {}) {
 
   return (
     <View style={{ flexDirection: "row", gap: 10, height: compact ? 108 : 142 }}>
-      {topic && <DailySheet open={open} topic={topic} onClose={() => setOpen(false)} onStart={startDaily} />}
+      {topic && <DailySheet open={open} topic={topic} minutes={studyMinutesFor(prefs.studyMinutes, premium)} onClose={() => setOpen(false)} onStart={startDaily} />}
       {/* 왼쪽 큰 칸: 오늘의 주제 */}
       <Pressable onPress={onDaily} accessibilityRole="button" accessibilityLabel={topic ? `오늘의 주제 ${topic.ko}` : "관심 분야 고르기"}
         style={({ pressed }) => ({
@@ -141,39 +147,54 @@ export function TodayRow({ compact }: { compact?: boolean } = {}) {
   );
 }
 
-/** 오늘의 주제 카드: 슬롯머신에 나오는 내용 + 보상 조건 */
-function DailySheet({ open, topic, onClose, onStart }: { open: boolean; topic: Topic; onClose: () => void; onStart: () => void }) {
+/** 오늘의 주제 카드: 주제(가운데) → 분야 · 난이도 → 설명 → 보상 표 → 내 숙련도 → 공부 시작 */
+function DailySheet({ open, topic, minutes, onClose, onStart }: { open: boolean; topic: Topic; minutes: number; onClose: () => void; onStart: () => void }) {
   const c = useColors();
   const { records } = useApp();
+  const tier = domainMastery(topic.domain, records).index;
+  /** 한글이 글자 단위로 끊기지 않게 단어마다 따로 놓음 */
+  const words = (text: string, render: (word: string, i: number) => ReactNode, center?: boolean) => (
+    <View accessible accessibilityLabel={text} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 5, justifyContent: center ? "center" : "flex-start" }}>
+      {text.split(" ").map(render)}
+    </View>
+  );
+  const reward = (icon: "star" | "gear", label: string, value: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10 }}>
+      <Icon name={icon} size={20} />
+      <T size={14} style={{ flex: 1 }}>{label}</T>
+      <T size={14} weight="bold">{value}</T>
+    </View>
+  );
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(10,14,26,0.55)", justifyContent: "center", padding: 24 }}>
-        {/* 기존 확인 창(Dialog)과 같은 모양: 금색 윗줄 · 별 · 제목 · 내용 · 버튼 두 개 */}
-        <Pressable onPress={() => {}} style={{ backgroundColor: c.paper, borderRadius: radius.lg, padding: 22, gap: 16, borderTopWidth: 5, borderTopColor: c.gold, maxWidth: 400, width: "100%", alignSelf: "center", ...shadow(c, 3) }}>
-          <View style={{ alignItems: "center", gap: 8 }}>
-            <Icon name="star" size={56} style={{ marginBottom: 4 }} />
-            <T size={20} weight="bold" center>오늘의 주제: {topic.ko}</T>
-            <View style={{ flexDirection: "row", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
-              <Badge label={topic.categoryName} icon={<DomainIcon id={topic.domain} size={20} />} />
-              <Badge label={levelText(topic.lv)} tone={levelTone(topic.level)} />
-            </View>
-            <T size={13} color="muted" center>{topic.en}</T>
-            {/* 한글이 글자 단위로 끊기지 않게 단어 단위로 */}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 4 }}>
-              {topic.hint.split(" ").map((w, i) => <T key={i} size={15} color="ink2">{w}</T>)}
-            </View>
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-              <TierBadge index={domainMastery(topic.domain, records).index} prefix={domainById(topic.domain)?.name} size="sm" />
-              <T size={12} color="muted">퀴즈 최대 +{maxRpFor(topic)} XP</T>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md, backgroundColor: c.goldSoft }}>
-              <Icon name="gear" size={20} />
-              <T size={13} weight="semibold">퀴즈를 {DAILY_MIN_CORRECT}개 이상 맞히면 톱니바퀴 {DAILY_TOPIC_GEARS}개</T>
-            </View>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(10,14,26,0.55)", justifyContent: "center", padding: 20 }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: c.paper, borderRadius: radius.lg, padding: 22, paddingBottom: 10, gap: 14, borderTopWidth: 5, borderTopColor: c.gold, maxWidth: 400, width: "100%", alignSelf: "center", ...shadow(c, 3) }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="star" size={20} />
+            <T size={14} weight="semibold" color="ink2">오늘의 주제</T>
           </View>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <Btn title="나중에" onPress={onClose} style={{ flex: 1 }} />
-            <Btn title="공부 시작" variant="primary" onPress={onStart} style={{ flex: 1 }} />
+          <View style={{ gap: 2 }}>
+            {words(topic.ko, (w, i) => <T key={i} size={28} weight="bold" numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 38, maxWidth: "100%" }}>{w}</T>, true)}
+            <T size={13} color="muted" center>{topic.en}</T>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <DomainIcon id={topic.domain} size={22} />
+            <T size={13} color="ink2" style={{ flexShrink: 1 }}>{topic.categoryName}  ·  {levelText(topic.lv)}</T>
+          </View>
+          {words(topic.hint, (w, i) => <T key={i} size={17} style={{ lineHeight: 27 }}>{w}</T>)}
+          <View style={{ backgroundColor: c.goldSoft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 2 }}>
+            {reward("star", "퀴즈 보상", `최대 ${maxRpFor(topic)} XP`)}
+            <View style={{ height: 1, backgroundColor: c.line2 }} />
+            {reward("gear", `${DAILY_MIN_CORRECT}문제 이상 정답`, `톱니바퀴 ${DAILY_TOPIC_GEARS}개`)}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <T size={12} color="muted">내 숙련도  ·</T>
+            {tier >= 0 && <TierIcon index={tier} size={18} />}
+            <T size={12} color="muted" style={{ flexShrink: 1 }}>{domainById(topic.domain)?.name} {tier >= 0 ? TIERS[tier].name : "랭크 없음"}</T>
+          </View>
+          <View style={{ gap: 4 }}>
+            <Btn title={`${minutes}분 공부 시작`} variant="primary" onPress={onStart} style={{ paddingVertical: 15 }} />
+            <Btn title="나중에" variant="ghost" size="sm" onPress={onClose} style={{ minHeight: 44 }} />
           </View>
         </Pressable>
       </Pressable>

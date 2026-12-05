@@ -73,6 +73,7 @@ function GuestRecall({ field, onField }: { field: string | null; onField: (domai
         q={it.q}
         index={idx}
         count={items.length}
+        topicId={it.topic.id}
         topicName={it.topic.ko}
         badges={<Row gap={6}><Badge label="복습" tone="navy" /><Badge label={it.topic.categoryName} /></Row>}
         saving={false}

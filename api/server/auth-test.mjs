@@ -78,22 +78,26 @@ test('MySQL authentication HTTP and app login persistence',async t=>{
     assert.equal((await post('logout',{refreshToken:r.data.refreshToken})).status,204);
     assert.equal((await me(original.accessToken)).status,200);
   });
-  await t.test('refresh rotates once; replay revokes that session but not another login',async()=>{
+  await t.test('refresh rotates; lost response can be retried, replay after use revokes only that session',async()=>{
     const r=await post('refresh',{refreshToken:original.refreshToken});assert.equal(r.status,200);
     assert.notEqual(r.data.refreshToken,original.refreshToken);
     const [[bounds]]=await db.execute(`SELECT t.expires_at=s.expires_at AS same_expiry FROM refresh_tokens t
       JOIN auth_sessions s ON s.id=t.session_id WHERE t.token_hash=?`,[tokenHash(r.data.refreshToken)]);assert.equal(Number(bounds.same_expiry),1);
     const other=await post('login',{email:original.user.email,password:pass});assert.equal(other.status,200);
+    const again=await post('refresh',{refreshToken:original.refreshToken});assert.equal(again.status,200);
+    const used=await post('refresh',{refreshToken:again.data.refreshToken});assert.equal(used.status,200);
     assert.equal((await post('refresh',{refreshToken:original.refreshToken})).status,401);
-    assert.equal((await post('refresh',{refreshToken:r.data.refreshToken})).status,401);
+    assert.equal((await post('refresh',{refreshToken:used.data.refreshToken})).status,401);
     assert.equal((await post('refresh',{refreshToken:other.data.refreshToken})).status,200);
   });
-  await t.test('concurrent refresh has one winner and replay is rejected',async()=>{
+  await t.test('concurrent refresh leaves one live token; using the discarded one revokes the session',async()=>{
     const s=await make('concurrent');
     const results=await Promise.all([post('refresh',{refreshToken:s.refreshToken}),post('refresh',{refreshToken:s.refreshToken})]);
-    assert.deepEqual(results.map(r=>r.status).sort(),[200,401]);
-    const winner=results.find(r=>r.status===200).data;
-    assert.equal((await post('refresh',{refreshToken:winner.refreshToken})).status,401);
+    assert.deepEqual(results.map(r=>r.status),[200,200]);
+    const live=[];for(const r of results){const [[row]]=await db.execute('SELECT revoked_at FROM refresh_tokens WHERE token_hash=?',[tokenHash(r.data.refreshToken)]);if(!row.revoked_at)live.push(r);}
+    assert.equal(live.length,1);
+    assert.equal((await post('refresh',{refreshToken:results.find(r=>r!==live[0]).data.refreshToken})).status,401);
+    assert.equal((await post('refresh',{refreshToken:live[0].data.refreshToken})).status,401);
   });
   await t.test('logout is idempotent, blocks refresh; existing access lasts until expiry by policy',async()=>{
     const s=await make('logout');

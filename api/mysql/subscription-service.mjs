@@ -103,6 +103,8 @@ export function createSubscriptionService({ auth, toss = createToss(), clientKey
       const status = effectiveStatus(r, now());
       if (status === 'active' || status === 'past_due') throw new AuthError('already_subscribed', 409);
       if (status === 'canceled') throw new AuthError('subscription_canceled', 409);
+      // 첫 결제 응답을 못 받아 확인 중 (10분마다 정리): 카드 정보를 지우고 새로 결제하면 두 번 결제될 수 있음
+      if (r?.status === 'pending' && r.billing_key) throw new AuthError('PAYMENT_PENDING', 409);
       if (!r) {
         r = { customer_key: randomUUID() };
         await db.execute("INSERT INTO subscriptions(user_id,status,customer_key,amount) VALUES (?,'pending',?,?)", [id, r.customer_key, SUB_PRICE]);
@@ -132,7 +134,7 @@ export function createSubscriptionService({ auth, toss = createToss(), clientKey
         period_start: start, period_end: addMonth(start), status: 'new' };
       const sub = await withDb((db) => transaction(db, async () => {
         const r = await row(db, userId, true);
-        if (!r || r.customer_key !== p.ck || r.status !== 'pending') return null;
+        if (!r || r.customer_key !== p.ck || r.status !== 'pending' || r.billing_key) return null; // billing_key가 있으면 다른 결제가 진행 중
         await db.execute('UPDATE subscriptions SET billing_key=?,card_label=? WHERE user_id=?', [billingKey, cardNo ? `카드 ${cardNo}` : '등록한 카드', userId]);
         await db.execute("INSERT INTO subscription_payments(order_id,user_id,amount,status,period_start,period_end) VALUES (?,?,?,'pending',?,?)", [payment.order_id, userId, payment.amount, payment.period_start, payment.period_end]);
         return { ...r, billing_key: billingKey };

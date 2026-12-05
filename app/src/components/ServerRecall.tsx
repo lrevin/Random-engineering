@@ -118,6 +118,7 @@ export function ServerRecall({ field, onField }: { field: string | null; onField
         q={item.question}
         index={inScope.filter((i) => picked[i] !== null).length}
         count={inScope.length}
+        topicId={item.topicId}
         topicName={topic?.ko ?? item.topicId}
         badges={<Row gap={6}><Badge label="복습" tone="navy" />{topic && <Badge label={topic.categoryName} />}</Row>}
         saving={busy}

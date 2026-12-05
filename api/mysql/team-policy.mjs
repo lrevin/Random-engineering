@@ -4,18 +4,16 @@ export const TEAM_MIN = 2;
 export const TEAM_MAX = 4;
 /** 'open' = 친구와 들어가고 빈자리는 다른 사람이 채움 · 'friends' = 친구끼리만 */
 export const TEAM_MODES = ['open', 'friends'];
-/** 주간 목표: 팀원 한 명당 이번 주(월~일, 한국 시간) XP 150 → 팀 전체 합으로 채움 */
-export const TEAM_GOAL_PER_MEMBER = 150;
-/** 목표를 채우면 이번 주에 XP를 1 이상 얻은 팀원마다 한 번 */
+/** 주간 목표: 이번 주(월~일, 한국 시간) 팀 전체 XP 합 1000 (인원과 상관없음) */
+export const TEAM_GOAL = 1000;
 /** 보상을 받으려면 팀에 들어온 뒤 이번 주에 이만큼은 보태야 함 (다 찬 팀에 늦게 들어와 XP 1로 받아 가는 것 방지) */
 export const TEAM_MIN_CONTRIBUTION = 50;
-export const TEAM_REWARD = { gears: 40, xp: 60 };
-
-export const teamGoal = (count) => TEAM_GOAL_PER_MEMBER * Math.max(count, TEAM_MIN);
+/** 목표를 채우면 이번 주에 XP를 1 이상 얻은 팀원마다 한 번 */
+export const TEAM_REWARD = { gears: 100, xp: 100 };
 
 /** 팀 진행: 2명 이상이고 팀원 XP 합이 목표 이상이면 달성 */
 export function teamProgress(members) {
-  const count = members.length, total = members.reduce((a, m) => a + Math.max(0, Number(m.weekXp) || 0), 0), goal = teamGoal(count);
+  const count = members.length, total = members.reduce((a, m) => a + Math.max(0, Number(m.weekXp) || 0), 0), goal = TEAM_GOAL;
   return { count, total, goal, active: count >= TEAM_MIN, done: count >= TEAM_MIN && total >= goal };
 }
 

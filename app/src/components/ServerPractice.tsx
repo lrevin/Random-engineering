@@ -13,6 +13,7 @@ import {QuestionView,answerText} from '@/app/quiz';
 import {Badge,Btn,Card,Row,Screen,T} from './ui';
 import {showDialog} from './Dialog';
 import {Icon} from './Icon';
+import {Explain} from './Explain';
 
 /** 회원 오답 풀이 (복습은 ServerRecall). 답안은 기기에 먼저 보관하고 서버 성공 후 완료로 표시한다. */
 const purpose='review' as const;
@@ -62,7 +63,7 @@ export function ServerPractice({examOnly=false}:{examOnly?:boolean}){
  // 요청 실패 때도 답안과 같은 UUID를 남겨서 재시도한다.
  if(activity&&!completed&&index<activity.items.length&&!notice){
   const item=activity.items[index],topic=topicById(item.topicId);
-  return <QuestionView key={activity.id+':'+index} q={item.question} index={index} count={activity.items.length} topicName={topic?.ko??item.topicId} badges={<Row><Badge label="오답 다시" /></Row>} saving={busy} onQuit={quit} onNext={answer=>{void next(answer);}} />;
+  return <QuestionView key={activity.id+':'+index} q={item.question} index={index} count={activity.items.length} topicId={item.topicId} topicName={topic?.ko??item.topicId} badges={<Row><Badge label="오답 다시" /></Row>} saving={busy} onQuit={quit} onNext={answer=>{void next(answer);}} />;
  }
  return <Screen scroll>
   <T size={26} weight="bold">오답 다시 풀기</T>
@@ -70,7 +71,7 @@ export function ServerPractice({examOnly=false}:{examOnly?:boolean}){
   {completed?<>
    <Icon name="check" size={52}/><T size={24} weight="bold">서버에 완료를 저장했어요</T>
    <T>{completed.result?.total}문제 중 {completed.result?.score}문제를 맞혔어요.</T>
-   {completed.items.filter((it,i)=>completed.answers[i]!==it.question.answer).map(it=><Card key={it.position}><T>{it.question.q}</T><T color="success">정답: {answerText(it.question)}</T><T color="ink2">{it.question.explain}</T></Card>)}
+   {completed.items.filter((it,i)=>completed.answers[i]!==it.question.answer).map(it=><Card key={it.position}><T>{it.question.q}</T><T color="success">정답: {answerText(it.question)}</T><Explain topicId={it.topicId} q={it.question.q} text={it.question.explain}/></Card>)}
    <Btn title="목록으로" onPress={()=>{setSession(null);setCompleted(null);}}/>
   </>:session?<>
    <T>이 기기에 저장한 풀이가 있어요. 같은 요청으로 확인하므로 중복 보상·차감되지 않아요.</T>

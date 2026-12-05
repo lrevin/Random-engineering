@@ -7,7 +7,7 @@ export const REPORT_MASK = 3;
 /** 닉네임 가리기에 세는 신고: 가입 7일이 지났고 서버가 인정한 공부 기록이 있는 활성 회원의 신고만
  * (이메일 인증 없이 새 계정 여러 개를 만들어 남의 닉네임을 가리는 것 방지) */
 export const REPORTER_MIN_DAYS = 7;
-const REPORTS_SQL = `(SELECT r.target_id, COUNT(*) AS n FROM nickname_reports r
+export const REPORTS_SQL = `(SELECT r.target_id, COUNT(*) AS n FROM nickname_reports r
   JOIN users ru ON ru.id=r.reporter_id AND ru.status='active' AND ru.created_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL ${REPORTER_MIN_DAYS} DAY)
   WHERE EXISTS(SELECT 1 FROM study_records sr JOIN quiz_attempts sa ON sa.id=sr.attempt_id WHERE sr.user_id=r.reporter_id
    AND sa.verification_status='server_verified' AND sr.reward_status IN ('eligible','legacy_granted'))

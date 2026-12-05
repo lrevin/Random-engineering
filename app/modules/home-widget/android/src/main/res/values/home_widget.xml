@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="home_widget_label">뽑공 연속 공부</string>
+  <color name="home_widget_bg">#FFF7ECD5</color>
+  <color name="home_widget_edge">#FFE2CFA8</color>
+  <color name="home_widget_ink">#FF1D2742</color>
+  <color name="home_widget_muted">#FF7A7466</color>
+</resources>

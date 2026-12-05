@@ -8,7 +8,17 @@ export type QuestionSource = "bank" | "ai" | "offline";
 
 export type QuizQuestion =
   | { type: "mc"; q: string; choices: string[]; answer: number; explain: string; src?: QuestionSource }
-  | { type: "ox"; q: string; answer: boolean; explain: string; src?: QuestionSource };
+  | { type: "ox"; q: string; answer: boolean; explain: string; src?: QuestionSource }
+  | ArrangeQuestion;
+/** 순서 맞추기(보기 4개) · 짝 맞추기(앞 4개 왼쪽, 뒤 4개 오른쪽). 답은 고른 번호를 이어 붙인 정수 하나 (2,0,3,1 → 2031) */
+export interface ArrangeQuestion { type: "order" | "match"; q: string; choices: string[]; answer: number; explain: string; src?: QuestionSource }
+/** 답 정수 → 번호 4개 */
+export const arranged = (answer: number) => [...String(answer).padStart(4, "0")].map(Number);
+const isArrange = (q: QuizQuestion): q is ArrangeQuestion => q.type === "order" || q.type === "match";
+/** 정답을 글로 (서버 api/shared/question-store.mjs answerText와 같은 모양) */
+export const answerText = (q: QuizQuestion) =>
+  q.type === "ox" ? (q.answer ? "O (맞다)" : "X (틀리다)") : q.type === "mc" ? q.choices[q.answer]
+    : q.type === "order" ? arranged(q.answer).map((i) => q.choices[i]).join(" → ") : arranged(q.answer).map((d, i) => `${q.choices[i]}: ${q.choices[4 + d]}`).join("\n");
 
 export type QuizSource = QuestionSource;
 
@@ -36,6 +46,10 @@ function isQuestion(x: unknown): x is QuizQuestion {
       Array.isArray(o.choices) && o.choices.length === 4 && o.choices.every((c) => typeof c === "string" && c.trim()) &&
       new Set(o.choices).size === 4 && Number.isInteger(o.answer) && (o.answer as number) >= 0 && (o.answer as number) < 4
     );
+  }
+  if (o.type === "order" || o.type === "match") {
+    const n = o.type === "order" ? 4 : 8;
+    return Array.isArray(o.choices) && o.choices.length === n && new Set(o.choices).size === n && Number.isInteger(o.answer) && arranged(o.answer as number).sort().join("") === "0123";
   }
   return false;
 }
@@ -202,7 +216,10 @@ export async function bankQuestions(topicId: string): Promise<QuizQuestion[]> {
 
 // ───────── 한 번 풀 퀴즈 만들기 ─────────
 async function buildQuiz(topic: Topic, seen: string[] = [], localOnly = false): Promise<QuizSet> {
-  const all = distinct((localOnly ? validQuestions(QUIZ_BANK[topic.id]) : await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
+  const pool = (localOnly ? validQuestions(QUIZ_BANK[topic.id]) : await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const }));
+  const all = distinct(pool.filter((q) => !isArrange(q)));
+  // 순서 · 짝 맞추기는 있으면 꼭 하나 (안 풀어 본 것부터). 회원의 오프라인 풀이는 예전 서버가 받지 않으므로 뺌
+  const special = localOnly ? [] : shuffle(pool.filter(isArrange)).sort((a, b) => Number(seen.includes(a.q)) - Number(seen.includes(b.q))).slice(0, 1);
   // 다시 공부: 전에 풀었던 문제(seen)와 비슷한 건 빼고 새 문제 위주로 (남는 게 모자라면 전체에서)
   const seenQs: QuizQuestion[] = seen.map((q) => ({ type: "ox", q, answer: true, explain: "" }));
   const unseen = distinct(all, seenQs);
@@ -212,7 +229,7 @@ async function buildQuiz(topic: Topic, seen: string[] = [], localOnly = false): 
   const ai = pickQuestions(distinct(shuffle(localOnly ? [] : await readAiCache(topic.id)), [...bank, ...seenQs]).map((q) => ({ ...q, src: "ai" as const })), AI_COUNT);
 
   // 나머지는 미리 만든 문제로 채우고, 그래도 모자라면 오프라인 연습 문제로
-  const picked = [...ai, ...pickQuestions(distinct(bank, ai), QUIZ_LENGTH - ai.length)];
+  const picked = [...special, ...ai, ...pickQuestions(distinct(bank, ai), QUIZ_LENGTH - special.length - ai.length)];
   if (picked.length < QUIZ_LENGTH) {
     picked.push(...pickQuestions(distinct(offlineQuestions(topic), picked), QUIZ_LENGTH - picked.length));
   }
@@ -263,7 +280,7 @@ export const OVERTIME_BATCH = 2;
  * AI 서버가 꺼져 있으면 이 휴대폰에 모아 둔 AI 문제 → 문제 은행 → 연습 문제 순으로 채워 배틀이 멈추지 않게 함.
  */
 export async function battleQuestions(topic: Topic, count: number, avoid: QuizQuestion[] = []): Promise<QuizQuestion[]> {
-  const bank = distinct((await bankQuestions(topic.id)).map((q) => ({ ...q, src: "bank" as const })));
+  const bank = distinct((await bankQuestions(topic.id)).filter((q) => !isArrange(q)).map((q) => ({ ...q, src: "bank" as const })));
   const against = [...avoid, ...bank];
   const ai = distinct(shuffle(await readAiCache(topic.id)), against).map((q) => ({ ...q, src: "ai" as const }));
   let out = pickQuestions(ai, count);
@@ -322,7 +339,7 @@ export async function variantQuestion(topic: Topic, wrong: { q: string; answer: 
   const orig = eligible.find((b) => b.q === wrong.q);
   const type: QuizQuestion["type"] = multipleChoiceOnly ? "mc" : orig?.type ?? (/^[OX] \(/.test(wrong.answer) ? "ox" : "mc");
   const ranked = eligible
-    .filter((b) => b.type === type && b.q !== wrong.q && answerLabel(b) !== wrong.answer)
+    .filter((b) => b.type === type && b.q !== wrong.q && answerText(b) !== wrong.answer)
     .map((b) => ({ b, s: similarity(b.q, wrong.q) }))
     .sort((x, y) => y.s - x.s);
   // 가장 비슷한 3개 중 하나 (풀 때마다 조금씩 달라지게)
@@ -333,7 +350,6 @@ export async function variantQuestion(topic: Topic, wrong: { q: string; answer: 
   const any = shuffle(eligible.length ? eligible : fallback)[0];
   return { q: shuffleChoices(any), changed: true };
 }
-const answerLabel = (q: QuizQuestion) => (q.type === "mc" ? q.choices[q.answer] : q.answer ? "O (맞다)" : "X (틀리다)");
 
 // ───────── 스피드 퀴즈: 공부한 주제의 4지선다 ─────────
 /** 주제들의 4지선다 모으기 (문제 은행 → 모자라면 연습 문제의 4지선다). 보기 순서는 섞음 */

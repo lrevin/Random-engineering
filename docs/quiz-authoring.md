@@ -66,6 +66,9 @@ AI 문제는 만든 직후 모든 문제를 두 번 검수하고, 둘 다 통과
 - 키는 주제 id (`api/shared/data/topics.json`에 있는 id)
 - `mc`: `choices` 4개, `answer`는 정답 보기 번호(0부터)
 - `ox`: `answer`는 `true`(O) / `false`(X), `choices` 없음
+- `order`(순서 맞추기): `choices` 4개, `answer`는 올바른 순서대로 보기 번호를 이은 정수 (2, 0, 3, 1 → `2031`)
+- `match`(짝 맞추기): `choices` 8개(앞 4개 용어, 뒤 4개 설명), `answer`는 용어마다 맞는 설명 번호(0~3)를 이은 정수
+- `order-1.json` · `match-1.json`은 `node scripts/arrange_bank.mjs`로 만든다. 순서 문제 원본은 `scripts/order_questions.txt`
 - UTF-8, 올바른 JSON (마지막 쉼표 금지)
 
 ## 검사

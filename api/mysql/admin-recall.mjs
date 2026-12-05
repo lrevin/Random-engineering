@@ -34,10 +34,8 @@ const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 /** 기본 문제 1개를 앱이 보내는 형식으로. wrong이면 일부러 다른 답을 고름 */
 export function recallItem(row, wrong) {
   const answer = json(row.answer);
-  const question = row.type === 'mc'
-    ? { type: 'mc', q: row.body, choices: json(row.choices), answer, explain: row.explanation, src: 'bank' }
-    : { type: 'ox', q: row.body, answer, explain: row.explanation, src: 'bank' };
-  const picked = !wrong ? answer : row.type === 'mc' ? (answer + 1) % 4 : !answer;
+  const question = { type: row.type, q: row.body, ...(row.type === 'ox' ? {} : { choices: json(row.choices) }), answer, explain: row.explanation, src: 'bank' };
+  const picked = !wrong ? answer : row.type === 'mc' ? (answer + 1) % 4 : row.type === 'ox' ? !answer : answer === 123 ? 3210 : 123;
   return { question, answer: picked };
 }
 

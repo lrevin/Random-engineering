@@ -24,11 +24,11 @@ export function kstDayStartUtc(now = new Date()) {
   return new Date(start).toISOString().slice(0, 19).replace('T', ' ');
 }
 
-/** 구글 공개키 가져오기 (하루 보관, 모르는 key_id가 오면 다시 받음) */
+/** 구글 공개키 가져오기 (하루 보관, 모르는 key_id가 오면 다시 받되 1분에 한 번만) */
 export function googleKeys({ fetcher = fetch, ttlMs = 24 * 3600e3 } = {}) {
   let cache = null, at = 0;
   return async (keyId, force = false) => {
-    if (!cache || force || Date.now() - at > ttlMs) {
+    if (!cache || (force && Date.now() - at > 60000) || Date.now() - at > ttlMs) {
       const res = await fetcher(KEYS_URL, { signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error('admob keys ' + res.status);
       const body = await res.json();

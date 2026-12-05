@@ -77,8 +77,10 @@
 |---|---|---|---|
 | POST | `/auth/signup` | `{ email, password }` | `201 { accessToken, refreshToken, user: { id, email } }` |
 | POST | `/auth/login` | `{ email, password }` | `200` 위와 같음 |
-| POST | `/auth/refresh` | `{ refreshToken }` | `200 { accessToken, refreshToken }` (옛 refresh token은 폐기) |
+| POST | `/auth/refresh` | `{ refreshToken }` | `200 { accessToken, refreshToken }` (옛 refresh token은 폐기. 새 토큰을 아직 안 썼으면 10분 안에는 옛 토큰으로 다시 받을 수 있음) |
 | POST | `/auth/logout` | `{ refreshToken }` | `204` |
+| POST | `/auth/logout-all` | 로그인 토큰만 (본문 없음) | `204` 모든 기기에서 로그아웃 |
+| POST | `/auth/password` | 로그인 토큰 + `{ currentPassword, newPassword, pushToken? }` | `200` 로그인과 같음 (이 기기만 남고 다른 기기는 로그아웃). 이메일 계정이 아니면 `409 no_password`, 틀리면 `403 wrong_password` |
 | POST | `/auth/kakao`, `/auth/apple` | `{ token }` (각 SDK가 준 토큰) | `200` 로그인과 같음 — 나중에 추가 |
 
 ### 내 정보 (로그인 필요)
@@ -233,7 +235,8 @@ adb reverse tcp:8788 tcp:8788                    # 안드로이드 에뮬레이�
 - `rewardReason`: `question_unverified`, `time_needs_review`, `outside_study_window`, `client_daily_limit`, 미분류 기존 기록은 `unclassified`. 문제·답안 위조는 보류로 저장하지 않고 기존 오류로 거절한다.
 - `eligibility`는 recordAccepted / xpEligible / questEligible / timeQuestEligible / rankEligible / leaderboardEligible / studyDayEligible / repeatEligible / boostEligible / policyVersion을 포함한다. boostEligible은 문제·기록의 기본 후보 자격이며 실제 배율은 기존 구매·만료·수신 시각 검사 후 XP 계산에 반영한다.
 - 서버가 발급·보관한 AI/기본/대체 문제와 기존 전체 원본 대조를 통과한 기본 문제는 일반 XP 대상이다. 기기에서만 확인한 AI·대체 문제가 섞인 신규 제출은 기록만 보관하고 XP·일반 퀘스트·신규 랭크 기여를 인정하지 않는다. 시간 퀘스트에는 special-v1 서버 학습 단계로 확인한 시간만 사용하며 quiz_sec는 제외한다.
-- 서버가 문제를 내지 않은 기록(앱이 문제·답을 보낸 기록, special-v1이 아님)은 문제 은행 원본과 맞아도 한국 날짜 하루 3개(`CLIENT_RECORD_DAILY_LIMIT`)까지만 `eligible`, 그 뒤는 `ineligible`/`client_daily_limit`(기록만 보관). 문제 은행 정답이 앱 안에 있어서 만점 기록을 꾸며 계속 올리는 것을 막는다. 서버가 낸 공부(special-v1)는 제한하지 않는다.
+- 서버가 문제를 내지 않은 기록(앱이 문제·답을 보낸 기록, special-v1이 아님)은 문제 은행 원본과 맞아도 한국 날짜 하루 3개(`CLIENT_RECORD_DAILY_LIMIT`)까지만 `eligible`, 그 뒤는 `ineligible`/`client_daily_limit`(기록만 보관). 문제 은행 정답이 앱 안에 있어서 만점 기록을 꾸며 계속 올리는 것을 막는다. 서버가 낸 공부(special-v1)에는 이 제한을 적용하지 않는다.
+- 경험치를 주는 공부는 한국 날짜 하루 5판(`DAILY_XP_STUDY_LIMIT`)까지다. 경험치가 0인 판은 세지 않는다. 6판째부터는 `eligible`이지만 `rp=0`이고, 공부 기록·퀘스트·연속 기록은 그대로 인정한다. 배틀·스피드 퀴즈·보스전·퀘스트 보상은 세지 않는다.
 - 보류·미인정 기록도 `saved/results.ok`는 기록 저장 성공으로 응답할 수 있다. 원장이 없어도 조회·메모·숨김·동기화가 된다. 저장 성공은 보상 지급 성공과 다르다.
 - needs_review는 시간 경과·동일 ID 재전송만으로 해제되지 않는다. 서버 내부 `reassessHeld`는 저장된 증거가 승인된 뒤 같은 ID로 한 번만 정산한다. 이를 호출하는 공개 사용자 해제/관리자 HTTP API는 만들지 않았다.
 - 과거 지급은 legacy_granted로 원장·잔액·랭크 기여를 보존한다. 과거 미검증 기록은 새 퀘스트·반복/연속 보너스 입력으로 인정하지 않는다. 숨김/복원은 자격을 바꾸지 않는다. 배틀·스피드는 기존 전용 정산을 유지한다.
@@ -261,12 +264,12 @@ adb reverse tcp:8788 tcp:8788                    # 안드로이드 에뮬레이�
 - `POST /me/team/invites/{id}/(accept|decline|cancel)` 수락하면 초대한 사람에게 팀이 있으면 바로 그 팀에, 없으면 '같이 가기'로 대기.
 - `POST /me/team/create {mode}` 'open' = 나 + 수락한 친구가 다 들어가는 빈자리 팀에 무작위로(없으면 새 팀) · 'friends' = 친구끼리만(수락한 친구 1명 이상, `team_need_friend`).
 - `POST /me/team/leave` 나가기 (리더가 나가면 가장 먼저 들어온 사람이 리더, 아무도 없으면 팀 삭제).
-- `POST /me/team/claim` 주간 목표(팀원 이번 주 XP 합 ≥ 150 × 인원, 2명 이상) 달성 시 팀에 들어온 뒤 이번 주 XP를 50(`TEAM_MIN_CONTRIBUTION`) 이상 얻은 팀원마다 한 번 톱니바퀴 40 · XP 60 (`study_team_rewards`, wallet reason='team_reward'). XP는 공부 · 스피드 퀴즈 · 보스전 XP를 합산하되 이번 주 월요일 0시와 팀에 들어온 때 중 늦은 때부터만 세고(늦게 들어와 보상만 받아 가는 것 방지), 팀 보상 XP는 목표 계산에서 뺀다.
-오답 보스전 (한 사람이 한 주에 한 판, `boss_runs` UNIQUE(user_id, week_start)):
-- `GET /me/boss` 이번 주 판 상태 · 관심 분야 · 전용 테마 보유 여부.
-- `POST /me/boss/runs {requestId}` 시작(이번 주 판이 진행 중이면 그 판). 문제 50개 = 내 관심 분야를 고른 사람들(profiles.interests 겹침)이 최근 60일 동안 그 분야 주제에서 많이 틀린 문제 순(서버가 확인한 시도의 문제 은행 문제만, 문제 글은 DB 원본에서) + 모자라면 그 분야 문제 은행. 이미 끝냈으면 `boss_week_used`, 관심 분야 없음 `boss_no_interest`, 문제 30개 미만 `boss_not_ready`.
+- `POST /me/team/claim` 주간 목표(팀원 이번 주 XP 합 ≥ 1000, 2명 이상) 달성 시 팀에 들어온 뒤 이번 주 XP를 50(`TEAM_MIN_CONTRIBUTION`) 이상 얻은 팀원마다 한 번 톱니바퀴 100 · XP 100 (`study_team_rewards`, wallet reason='team_reward'). XP는 공부 · 스피드 퀴즈 · 보스전 XP를 합산하되 이번 주 월요일 0시와 팀에 들어온 때 중 늦은 때부터만 세고(늦게 들어와 보상만 받아 가는 것 방지), 팀 보상 XP는 목표 계산에서 뺀다.
+오답 보스전 (한 사람이 3일에 한 판. `boss_runs.week_start` = 판을 시작한 한국 날짜, 시작한 날부터 3일째 0시에 다시 도전):
+- `GET /me/boss` 최근 3일 안에 시작한 판 상태 · 관심 분야 · 전용 테마 보유 여부.
+- `POST /me/boss/runs {requestId}` 시작(최근 3일 안에 시작한 판이 진행 중이면 그 판). 문제 50개 = 내 관심 분야를 고른 사람들(profiles.interests 겹침)이 최근 60일 동안 그 분야 주제에서 많이 틀린 문제 순(서버가 확인한 시도의 문제 은행 문제만, 문제 글은 DB 원본에서) + 모자라면 그 분야 문제 은행. 이미 끝냈으면 `boss_week_used`, 관심 분야 없음 `boss_no_interest`, 문제 30개 미만 `boss_not_ready`.
 - `POST /me/boss/runs/{id}/answers {position, answer}` 맞히면 보스 -10(300, 30번이면 클리어), 틀리면 내 체력 -5(20번이면 실패). 정답은 답한 뒤에만 보냄. 같은 자리 같은 답은 같은 결과.
-- 클리어 보상: 남은 체력 비율 k로 톱니바퀴 round(40+60k) · XP round(80+120k) (wallet reason='boss_reward'), 1/10000 확률로 테마 'eclipse'(member_cosmetics acquired_via='boss').
+- 클리어 보상: 남은 체력 비율 k로 톱니바퀴 round(40+60k) · XP round(80+120k) (wallet reason='boss_reward'), 1/20(5%) 확률로 테마 'eclipse'(member_cosmetics acquired_via='boss').
 - 보스전 · 팀 보상 XP는 랭킹(주간/레벨)과 `/me/speed/stats`의 `bonusXp`에 더해진다.
 
 ## 요청 제한 · 신고 · 광고 (2026-11-17 보안 검토)
@@ -298,6 +301,25 @@ adb reverse tcp:8788 tcp:8788                    # 안드로이드 에뮬레이�
 - 예약 알림(10분마다, `GET_LOCK`): 일요일 19~22시 주간 공부 리포트(알림 켠 회원), 토 · 일 18~22시 주간 목표 절반 이상인 스터디 팀 응원. `notification_log(kind,ref,period)`로 한 번만.
 - 친구 배틀 결과 화면에 "다시 붙기"(같은 친구에게 바로 배틀 신청).
 
+
+## 문제 신고 · 알림 골라 받기 · 주간 리그 · 지식의 탑 · 새 문제 유형 (V16__league_tower_reports.sql)
+문제 신고 (로그인 선택):
+- `POST /question-reports {topicId, q, reason}` reason은 answer · explain · text. 회원은 같은 문제를 한 번만 신고하고 다시 보내면 이유만 바뀐다. 로그인 없이 보낸 신고는 문제 은행에 있는 문제만, 문제마다 20건까지 받는다. 모인 신고는 `npm run reports`로 본다.
+알림 골라 받기:
+- `GET /me/notifications` · `PUT /me/notifications {off}` off는 끌 종류 목록(battle · poke · team). 줄이 없으면 모두 받는다.
+주간 리그 (티어 없이 등수만, 규칙 숫자는 league-policy.mjs):
+- `GET /me/league` 이번 주 조에 들어가고(한 조 최대 20명, 레벨이 비슷한 조) 등수와 지난주 결과를 받는다. XP는 월요일 0시(한국 시간)부터 센다.
+- `POST /me/league/claim` 지난주 1 · 2 · 3등은 톱니바퀴 50 · 30 · 20을 한 번 받는다(reason='league_reward'). XP를 얻은 사람이 3명보다 적은 조는 보상이 없다(`no_reward`).
+지식의 탑 (한 달에 한 번, 목숨 3개, 30층, 규칙 숫자는 tower-policy.mjs):
+- `GET /me/tower` 이번 달 상태. `POST /me/tower/start` 다음 층 시작. 이번 달이 끝났으면 `tower_finished`.
+- `POST /me/tower/answers {seq, answer}` 한 층은 5문제 중 4문제 맞히기, 두 번 틀리면 목숨 -1. 정답은 답한 뒤에만 보내고, 같은 seq를 다시 보내면 같은 결과를 준다.
+- 5 · 10 · 15 · 20 · 25 · 30층을 처음 통과하면 톱니바퀴 20 · 25 · 30 · 35 · 40 · 50 (reason='tower_reward').
+새 문제 유형 (`order` 순서 맞추기 · `match` 짝 맞추기):
+- 정답은 보기 번호 4개를 이은 정수다(2, 0, 3, 1 → 2031). match는 보기 8개 중 앞 4개가 용어, 뒤 4개가 설명이다. 학습 · 복습 문제에 최대 하나씩 섞이고 배틀 · 스피드 · 보스전 · 탑에는 나오지 않는다.
+- 이 유형을 모르는 옛 앱은 문제를 그릴 수 없으므로, 문제 파일은 새 앱과 함께 적재한다.
+찜한 주제는 `user_progress`의 `favs`로 보관한다.
+
+배포 순서: API 멈춤 → DB 백업 → V16 적용 → `order-1.json` · `match-1.json` 적재 → API 시작. 2026-12-05 로컬 MySQL 8.4.11에서 V1~V16 실행과 문제가 들어 있는 V15 → V16 올리기를 확인했고, 같은 날 시드니 서버에 적용했다.
 
 ### LLM 관측 로그
 

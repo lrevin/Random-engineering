@@ -11,6 +11,7 @@ import {validateQuest} from './quest-policy.mjs';
 import {questsFor,questKey} from './policy/quests.mjs';
 import {purgeExpiredAccounts} from './account-service.mjs';
 import {rewardEligibility,rewardSql} from './reward-eligibility.mjs';
+import {wrongAnswer} from './test-answers.mjs';
 
 test('일반 보상 실제 DB: 자격·증거·중복·과거 지급·숨김',async t=>{
  const db=await connect(),auth=createAuth({secret:randomBytes(48).toString('hex')}),users=[];
@@ -55,7 +56,7 @@ test('일반 보상 실제 DB: 자격·증거·중복·과거 지급·숨김',as
   const forged=make({id:verified.id});assert.equal((await service.upload('Bearer '+other.accessToken,{records:[forged]})).results[0].error,'record_conflict');
  });
  await t.test('실제 0점은 적격 0 XP 원장이고 동시 재전송도 한 번만 정산',async()=>{
-  const p=make({score:0});p.items=p.items.map(i=>({...i,answer:i.question.type==='ox'?!i.answer:(i.answer+1)%4}));
+  const p=make({score:0});p.items=p.items.map(i=>({...i,answer:wrongAnswer(i.question,i.answer)}));
   const result=await Promise.all([upload(p),upload(p)]);zero=result[0];assert.equal(zero.rewardStatus,'eligible');assert.equal(zero.rp,0);assert.equal(await awards(p),1);
  });
  await t.test('과거 미검증 지급은 잔액·랭크를 보존하지만 새 퀘스트·반복 증거는 제외',async()=>{

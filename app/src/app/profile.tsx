@@ -151,7 +151,7 @@ export default function Profile() {
             <StatTile icon={<Icon name="flame" size={30} />} value={`${streak}일`} label="연속 공부" dim={!streak} />
             <StatTile icon={<Icon name="bolt" size={30} />} value={`${weekly.toLocaleString()} XP`} label="이번 주 경험치" dim={!weekly} />
             <StatTile icon={<TierIcon index={Math.max(0, stats.best)} size={30} />} value={stats.engineers ? `${stats.engineers}개` : stats.best >= 0 ? ["브론즈", "실버", "골드", "플래티넘", "다이아", "엔지니어"][stats.best] : "-"} label={stats.engineers ? "엔지니어 랭크 분야" : "최고 분야 랭크"} dim={stats.best < 0} />
-            <StatTile icon={<Icon name="gear" size={30} />} value={`${gears}개`} label={freezes ? `톱니바퀴 · 보호권 ${freezes}개` : "톱니바퀴"} />
+            <StatTile icon={<Icon name="gear" size={30} />} value={`${gears.toLocaleString()}개`} label={freezes ? `톱니바퀴 · 보호권 ${freezes}개` : "톱니바퀴"} />
           </StatGrid>
 
           {/* 분야별 랭크 */}

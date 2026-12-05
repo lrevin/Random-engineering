@@ -96,10 +96,10 @@ function ResultInner({ snapshot }: { snapshot: NonNullable<ReturnType<typeof use
           <T size={16} weight="bold">획득 경험치</T>
           <T size={22} weight="bold" color="accent">+{r.rp} XP</T>
         </Row>
-        {r.parts.filter((p) => p.value > 0).map((p) => (
+        {r.parts.filter((p) => p.value > 0 || r.parts.length === 1).map((p) => (
           <Row key={p.label} style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
             <T size={13} color="muted" style={{ flex: 1 }}>{p.label}</T>
-            <T size={13} color="ink2">+{p.value}</T>
+            {p.value > 0 && <T size={13} color="ink2">+{p.value}</T>}
           </Row>
         ))}
         <View style={{ height: 1, backgroundColor: c.line, marginVertical: 4 }} />

@@ -1,4 +1,5 @@
 import {AuthError} from '../server/auth.mjs';
+import {validAnswer} from '../shared/question-store.mjs';
 import {questDateKey} from './policy/quest-time.mjs';
 
 // 서버가 발급·보존한 문항에만 적용한다. 기기가 제출한 정답은 사용하지 않는다.
@@ -14,14 +15,9 @@ export function gradeIssued(items,answers){
  if(!Array.isArray(items)||!items.length||!Array.isArray(answers)||answers.length!==items.length)invalid();
  const graded=items.map((item,i)=>{
   const q=item.question,answer=answers[i];
-  if(!q||(q.type!=='mc'&&q.type!=='ox'))throw new AuthError('verification_required',409);
-  if(q.type==='mc'){
-   if(!Array.isArray(q.choices)||q.choices.length!==4||!Number.isInteger(q.answer)||q.answer<0||q.answer>3)throw new AuthError('verification_required',409);
-   if(!Number.isInteger(answer)||answer<0||answer>=q.choices.length)invalid();
-  }else{
-   if(typeof q.answer!=='boolean')throw new AuthError('verification_required',409);
-   if(typeof answer!=='boolean')invalid();
-  }
+  const choices={mc:4,ox:0,order:4,match:8}[q?.type];
+  if(choices===undefined||(choices&&(!Array.isArray(q.choices)||q.choices.length!==choices))||!validAnswer(q,q.answer))throw new AuthError('verification_required',409);
+  if(!validAnswer(q,answer))invalid();
   return {...item,answer,correct:answer===q.answer};
  });
  return {items:graded,score:graded.filter(i=>i.correct).length,total:graded.length};

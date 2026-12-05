@@ -1,7 +1,7 @@
 /**
  * 스터디 팀 (서버 api/mysql/team-service.mjs, 규칙 숫자는 team-policy.mjs와 같아야 함 — 서버 테스트가 비교)
  * - 2~4명, 주제 상관없음. 친구를 먼저 초대한 뒤 '빈자리 채우기'(모르는 사람으로 채움) 또는 '친구끼리만'으로 꾸림
- * - 주간 목표: 팀원 이번 주 XP 합이 (150 × 인원) 이상 → 이번 주 XP를 얻은 팀원마다 톱니바퀴 40 · XP 60 한 번
+ * - 주간 목표: 팀원 이번 주 XP 합이 1000 이상 → 이번 주 XP를 얻은 팀원마다 톱니바퀴 100 · XP 100 한 번
  * 둘러보기(게스트)는 서버를 못 쓰므로 예시 팀원으로 화면만 미리 봄 (보상 없음).
  */
 import { mysqlAuth } from "./auth";
@@ -10,10 +10,10 @@ import { weekStartKst } from "./boss";
 
 export const TEAM_MIN = 2;
 export const TEAM_MAX = 4;
-export const TEAM_GOAL_PER_MEMBER = 150;
+export const TEAM_GOAL = 1000;
 /** 보상을 받으려면 팀에 들어온 뒤 이번 주에 이만큼은 보태야 함 (서버 team-policy.mjs 와 같아야 함) */
 export const TEAM_MIN_CONTRIBUTION = 50;
-export const TEAM_REWARD = { gears: 40, xp: 60 };
+export const TEAM_REWARD = { gears: 100, xp: 100 };
 export type TeamMode = "open" | "friends";
 
 export interface TeamMember { nickname: string; uid: string | null; me: boolean; leader: boolean; weekXp: number; claimed: boolean; bot?: boolean }
@@ -27,9 +27,8 @@ export interface TeamState {
   preview?: boolean;
 }
 
-export const teamGoal = (count: number) => TEAM_GOAL_PER_MEMBER * Math.max(count, TEAM_MIN);
 export function teamProgress(members: { weekXp: number }[]): TeamProgress {
-  const count = members.length, total = members.reduce((a, m) => a + Math.max(0, m.weekXp || 0), 0), goal = teamGoal(count);
+  const count = members.length, total = members.reduce((a, m) => a + Math.max(0, m.weekXp || 0), 0), goal = TEAM_GOAL;
   return { count, total, goal, active: count >= TEAM_MIN, done: count >= TEAM_MIN && total >= goal };
 }
 

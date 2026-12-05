@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯에는 RemoteViews가 지원하는 뷰만 씀 (View 대신 ImageView 등) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/home_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/home_widget_bg"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="16dp"
+  android:paddingEnd="18dp">
+
+  <ImageView
+    android:layout_width="30dp"
+    android:layout_height="30dp"
+    android:importantForAccessibility="no"
+    android:src="@drawable/home_widget_flame" />
+
+  <TextView
+    android:id="@+id/home_widget_streak"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="6dp"
+    android:text="0"
+    android:textColor="@color/home_widget_ink"
+    android:textSize="26sp"
+    android:textStyle="bold" />
+
+  <TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="3dp"
+    android:text="일"
+    android:textColor="@color/home_widget_muted"
+    android:textSize="14sp"
+    android:textStyle="bold" />
+
+  <ImageView
+    android:layout_width="1.5dp"
+    android:layout_height="30dp"
+    android:layout_marginStart="14dp"
+    android:layout_marginEnd="14dp"
+    android:importantForAccessibility="no"
+    android:background="@color/home_widget_edge" />
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/home_widget_label"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="오늘의 주제"
+      android:textColor="@color/home_widget_muted"
+      android:textSize="12sp" />
+
+    <TextView
+      android:id="@+id/home_widget_topic"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/home_widget_ink"
+      android:textSize="17sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+</LinearLayout>

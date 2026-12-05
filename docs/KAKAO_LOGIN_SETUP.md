@@ -33,10 +33,10 @@
 <https://developers.kakao.com> → 내 애플리케이션 → 애플리케이션 추가 (앱 이름: 뽑공)
 
 1. **앱 키**: REST API 키를 복사합니다. 서버 `.env`의 `KAKAO_REST_API_KEY`에 넣습니다.
-2. **플랫폼 > Web**: 사이트 도메인에 `https://ppobgong.o-r.kr`을 등록합니다.
+2. **플랫폼 > Web**: 사이트 도메인에 `https://ppobgong.kro.kr`을 등록합니다.
 3. **카카오 로그인**:
    - 활성화 설정을 ON으로 바꿉니다.
-   - Redirect URI에 `https://ppobgong.o-r.kr/auth/kakao/callback`을 등록합니다.
+   - Redirect URI에 `https://ppobgong.kro.kr/auth/kakao/callback`을 등록합니다.
 4. **카카오 로그인 > 동의항목**:
    - 닉네임은 필요 없습니다. 앱에서 따로 정합니다.
    - 카카오계정(이메일)은 "선택 동의"로 둡니다. 비즈 앱이 아니면 못 켤 수 있는데, 그래도 동작합니다. 이메일은 없어도 됩니다.
@@ -49,7 +49,7 @@
 ```
 KAKAO_REST_API_KEY=...
 KAKAO_CLIENT_SECRET=...
-KAKAO_REDIRECT_URI=https://ppobgong.o-r.kr/auth/kakao/callback
+KAKAO_REDIRECT_URI=https://ppobgong.kro.kr/auth/kakao/callback
 ```
 
 서버를 다시 시작한 뒤 `GET /health`의 `"kakao": true`를 확인합니다. 키가 없으면 카카오 경로가 꺼집니다. 이때 앱 버튼은 "카카오 로그인이 아직 준비되지 않았어요"라고 안내합니다.

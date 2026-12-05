@@ -1,4 +1,5 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { readNotifyOff } from "./notify-prefs";
 import { dueTopics, readRecallLog } from "./recall";
 import type * as NotificationsModule from "expo-notifications";
 import { Platform } from "react-native";
@@ -102,7 +103,8 @@ const LATER_MESSAGES = [
 export async function rescheduleReminders(prefs: Prefs, records: StudyRecord[]) {
   if (!enabled) return;
   await cancelKind("reminder");
-  if (!prefs.reminderEnabled) return;
+  const reviewOn = !(await readNotifyOff()).includes("review");
+  if (!prefs.reminderEnabled && !reviewOn) return;
   const perm = await Notifications.getPermissionsAsync();
   if (!perm.granted) return;
   await ensureChannels();
@@ -121,17 +123,20 @@ export async function rescheduleReminders(prefs: Prefs, records: StudyRecord[]) 
     if (date <= now) continue;
     if (i === 0 && doneToday) continue;
 
+    const due = reviewOn ? dueTopics(records, recallLog, date).length : 0;
+    // 공부 알림을 껐으면 복습할 주제가 있는 날만 알림
+    if (!prefs.reminderEnabled && !due) continue;
+
     let title: string, body: string;
-    if (i === 0 && streak > 0) {
+    if (prefs.reminderEnabled && i === 0 && streak > 0) {
       title = `${streak}일 연속 기록이 오늘 끊겨요!`;
       body = `${name}주제 하나만 공부하면 ${streak + 1}일째가 돼요.`;
-    } else if (i === 1 && doneToday && streak > 0) {
+    } else if (prefs.reminderEnabled && i === 1 && doneToday && streak > 0) {
       title = `${streak}일 연속 공부 중`;
       body = `${name}내일도 이어 가 볼까요? 오늘의 주제를 뽑아 보세요.`;
-    } else if (dueTopics(records, recallLog, date).length > 0) {
+    } else if (due > 0) {
       // 2일마다: 공부한 지 2일 지난 주제가 있으면 복습 알림
-      const n = dueTopics(records, recallLog, date).length;
-      title = `복습할 주제가 ${n}개 있어요`;
+      title = `복습할 주제가 ${due}개 있어요`;
       body = `${name}잊기 전에 3문제씩 다시 풀어 볼까요?`;
     } else {
       const [t, b] = LATER_MESSAGES[(date.getDate() + i) % LATER_MESSAGES.length];

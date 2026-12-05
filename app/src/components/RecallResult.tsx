@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { answerText, isCorrect } from "@/app/quiz";
 import { topicById } from "@/data";
 import type { ExamItem } from "@/lib/quiz";
+import { Explain } from "./Explain";
 import { DomainIcon, Icon } from "./Icon";
 import { SectionTitle } from "./StatTile";
 import { Btn, Card, Row, Screen, T } from "./ui";
@@ -54,7 +55,7 @@ export function RecallResult({ rows, got, dueIds, busy, onNext, onList }: {
           <T size={12} color="muted">{x.topic.categoryName} · {x.topic.ko}</T>
           <T size={15} weight="semibold">{x.q.q}</T>
           <T size={14} color="success" weight="semibold">정답: {answerText(x.q)}</T>
-          <T size={14} color="ink2">{x.q.explain}</T>
+          <Explain topicId={x.topic.id} q={x.q.q} text={x.q.explain} />
         </Card>
       ))}
       {next && <Btn title={busy ? "문제 준비 중…" : `다음: ${next.ko} ›`} variant="accent" size="lg" disabled={busy} onPress={() => onNext(next.id)} />}

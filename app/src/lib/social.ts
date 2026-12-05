@@ -217,6 +217,8 @@ export async function registerPush(token: string, platform: string) {
   pushToken = token;
 }
 /** 로그아웃 전에: 이 기기로 다른 사람의 알림이 오지 않게 */
+/** 이 기기의 알림 토큰 (아직 등록 안 했으면 null) */
+export const currentPushToken = () => pushToken;
 export async function unregisterPush() {
   if (!pushToken) return;
   const token = pushToken;

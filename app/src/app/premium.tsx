@@ -19,6 +19,7 @@ const ROWS: [IconName, string, string | null, string][] = [
   ["medal", "자격증 모의고사", `하루 ${FREE_EXAMS_PER_DAY}회`, "무제한"],
   ["target", "오답 다시 풀기", null, "변형 문제 제공"],
   ["book", "로드맵 주제 선택", null, "바로 공부"],
+  ["search", "주제 검색 · 찜", null, "사용 가능"],
 ];
 
 /** 요금제 비교 + 프리미엄 결제: 보던 화면 위로 아래에서 올라오는 창 */

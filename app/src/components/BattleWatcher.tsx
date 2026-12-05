@@ -6,6 +6,7 @@ import { showDialog } from "@/components/Dialog";
 import { MatchOverlay } from "@/components/MatchOverlay";
 import { useApp } from "@/lib/app-state";
 import { CHALLENGE_WAIT_SEC, challengeLeftMs, endChallengeWait, getChallengeWait, startChallengeWait, useChallengeWait, type ChallengeWait } from "@/lib/challenge-wait";
+import { readNotifyOff } from "@/lib/notify-prefs";
 import { getPushToken, notifyNow, onNotificationTap } from "@/lib/notify";
 import { userLevel } from "@/lib/rank";
 import { getInbox, registerPush, respondChallenge, setMe, SocialError, socialEnabled, socialMessage } from "@/lib/social";
@@ -79,7 +80,7 @@ export function BattleWatcher() {
             if (!asked.current.has(c.id) && !getChallengeWait() && !pathRef.current.startsWith("/battle")) { asked.current.add(c.id); askChallenge(c); }
           } else if (!notified.current.has(c.id)) {
             notified.current.add(c.id);
-            notifyNow("1:1 배틀 신청", `${c.friend.nickname}님에게 1:1 배틀 신청이 왔어요.`, { type: "battle_challenge", challengeId: c.id }).catch(() => {});
+            if (!(await readNotifyOff()).includes("battle")) notifyNow("1:1 배틀 신청", `${c.friend.nickname}님에게 1:1 배틀 신청이 왔어요.`, { type: "battle_challenge", challengeId: c.id }).catch(() => {});
           }
         }
         if (current?.status !== "accepted") return;

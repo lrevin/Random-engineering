@@ -4,11 +4,12 @@ import { BOSS_IMG } from "./BossArt";
 
 /**
  * 콘텐츠 탭 버튼 그림 (그림 파일).
- * 보스를 뺀 다섯 개는 둥근 바탕까지 그려진 정사각형 그림을 그대로 씀.
+ * 보스를 뺀 나머지는 둥근 바탕까지 그려진 정사각형 그림을 그대로 씀.
  * 보스는 배경을 지운 보스 그림을 어두운 칸 위에 올림.
  */
-export type ContentArtName = "ranking" | "battle" | "team" | "boss" | "speed" | "exam" | "atlas";
+export type ContentArtName = "ranking" | "battle" | "team" | "boss" | "speed" | "exam" | "atlas" | "league" | "tower" | "cards";
 
+// 리그 · 탑 · 도감 그림의 원본: scripts/content-art/*.html (크롬으로 1024×1024 캡처 → webp)
 const ART_IMG: Record<Exclude<ContentArtName, "boss">, number> = {
   ranking: require("../../assets/content/ranking.webp"),
   battle: require("../../assets/content/battle.webp"),
@@ -16,6 +17,9 @@ const ART_IMG: Record<Exclude<ContentArtName, "boss">, number> = {
   speed: require("../../assets/content/speed.webp"),
   exam: require("../../assets/content/exam.webp"),
   atlas: require("../../assets/content/atlas.webp"),
+  league: require("../../assets/content/league.webp"),
+  tower: require("../../assets/content/tower.webp"),
+  cards: require("../../assets/content/cards.webp"),
 };
 
 /** 버튼 그림 칸 */

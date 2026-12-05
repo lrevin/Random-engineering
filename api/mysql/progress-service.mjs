@@ -2,12 +2,12 @@ import { connect, transaction } from '../server/db.mjs';
 import { AuthError } from '../server/auth.mjs';
 
 /** 계정에 보관하는 학습 진행 항목 (앱 lib/progress-sync.ts의 목록과 같아야 함) */
-export const PROGRESS_NAMES = ['exam', 'reviewDone', 'recall', 'certDates'];
+export const PROGRESS_NAMES = ['exam', 'reviewDone', 'recall', 'certDates', 'favs'];
 const MAX_BYTES = 256 * 1024;
 const ISO = "DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%s.%fZ')";
 
 /**
- * 모의고사 결과 · 오답 해결 · 복습 시각 · 자격증 시험일을 계정별로 보관.
+ * 모의고사 결과 · 오답 해결 · 복습 시각 · 자격증 시험일 · 찜한 주제를 계정별로 보관.
  * 재화가 아닌 학습 기록이라 앱이 보낸 값을 그대로 저장하고, 기기 간에는 나중에 쓴 값이 이김.
  */
 export function createProgressService({ auth, connectionFactory = connect }) {

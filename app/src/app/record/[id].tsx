@@ -2,6 +2,7 @@ import { useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { showDialog } from "@/components/Dialog";
+import { Explain } from "@/components/Explain";
 import { Icon } from "@/components/Icon";
 import { TierBadge } from "@/components/Rank";
 import { TopicLinks } from "@/components/TopicLinks";
@@ -134,7 +135,7 @@ export default function RecordDetail() {
           <T weight="semibold">{i+1}. {item.stage === "overtime" ? "[연장전] " : ""}{item.question.q}</T>
           <T size={14}>내 답: {item.answer === null ? "미응답" : item.question.type === "mc" ? item.question.choices[item.answer as number] : item.answer ? "O" : "X"}</T>
           <T size={14}>정답: {item.question.type === "mc" ? item.question.choices[item.question.answer] : item.question.answer ? "O" : "X"}</T>
-          <T size={14} color="muted">{item.question.explain}</T>
+          <Explain topicId={r.topicId} q={item.question.q} text={item.question.explain} />
         </View>)}
       </Card>}
       {r.wrong.length > 0 && (

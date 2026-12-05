@@ -14,6 +14,7 @@ import { installGlobalErrorReporter, reportClientError } from "@/lib/error-repor
 import { BattleWatcher } from "@/components/BattleWatcher";
 import { GearFlyLayer } from "@/components/GearFly";
 import { useThemeLauncher } from "@/lib/theme-launcher";
+import { clearHomeWidget } from "@/lib/home-widget";
 import { setThemePremium, useActiveThemeId } from "@/lib/skins";
 import { noteTouch } from "@/lib/gear-fly";
 import { showDialog, DialogHost } from "@/components/Dialog";
@@ -57,6 +58,8 @@ function RootNav() {
   const c = useColors();
   // 홈 화면 아이콘 · 시작 화면도 지금 테마로 (앱이 백그라운드로 갈 때 바꿈)
   useThemeLauncher(useActiveThemeId());
+  // 로그아웃하면 홈 화면 위젯도 비움
+  useEffect(() => { if (ready && mode === "none") clearHomeWidget(); }, [ready, mode]);
   useEffect(()=>{if(walletNotice)showDialog({title:"재화 안내",message:walletNotice,buttons:[{text:"확인"}]});},[walletNotice]);
   const [fontsLoaded, fontError] = useFonts({
     IBMPlexSansKR_400Regular, IBMPlexSansKR_500Medium, IBMPlexSansKR_600SemiBold, IBMPlexSansKR_700Bold,
@@ -119,6 +122,12 @@ function RootNav() {
           <Stack.Screen name="match" />
           <Stack.Screen name="recent-battles" />
           <Stack.Screen name="friend" options={{ presentation: "modal" }} />
+          <Stack.Screen name="cards" />
+          <Stack.Screen name="league" />
+          <Stack.Screen name="tower" options={flow} />
+          <Stack.Screen name="cert-plan" options={{ presentation: "modal" }} />
+          <Stack.Screen name="search" options={{ presentation: "modal" }} />
+          <Stack.Screen name="change-password" options={{ presentation: "modal" }} />
           <Stack.Screen name="billing" options={{ animation: "none" }} />
           <Stack.Screen name="auth/kakao" options={{ animation: "none" }} />
           <Stack.Screen name="ranking" />

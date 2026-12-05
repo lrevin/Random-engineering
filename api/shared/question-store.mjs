@@ -10,6 +10,16 @@ export const hash = value => createHash('sha256').update(JSON.stringify(value)).
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 
+/** 늘어놓는 문제의 보기 수. 답은 고른 번호를 이어 붙인 정수 하나 (2,0,3,1 → 2031, 0,1,2,3 → 123) */
+const ARRANGE = { order: 4, match: 8 };
+const digits = answer => [...String(answer).padStart(4, '0')].map(Number);
+export const isArrangement = answer => Number.isInteger(answer) && answer >= 0 && digits(answer).sort().join('') === '0123';
+/** 문제 유형에 맞는 답인지 */
+export const validAnswer = (q, a) => q.type === 'ox' ? typeof a === 'boolean' : q.type === 'mc' ? Number.isInteger(a) && a >= 0 && a <= 3 : isArrangement(a);
+/** 정답을 글로 (앱 src/lib/quiz.ts answerText와 같은 모양) */
+export const answerText = q => q.type === 'ox' ? (q.answer ? 'O (맞다)' : 'X (틀리다)') : q.type === 'mc' ? q.choices[q.answer]
+  : q.type === 'order' ? digits(q.answer).map(i => q.choices[i]).join(' → ') : digits(q.answer).map((d, i) => `${q.choices[i]}: ${q.choices[4 + d]}`).join('\n');
+
 // Canonical field order makes identity independent of JSON key order and file position.
 export function question(value) {
   if (!object(value) || !text(value.q, 400) || !text(value.explain, 400)) throw new Error('invalid question text');
@@ -20,6 +30,11 @@ export function question(value) {
       value.choices.every(c => text(c, 200)) && new Set(value.choices.map(c => c.trim())).size === 4 &&
       Number.isInteger(value.answer) && value.answer >= 0 && value.answer < 4) {
     return { type: 'mc', q: value.q, choices: [...value.choices], answer: value.answer, explain: value.explain };
+  }
+  // 순서 맞추기: 보기 4개 · 짝 맞추기: 앞 4개(왼쪽)와 뒤 4개(오른쪽)
+  if (ARRANGE[value.type] && Array.isArray(value.choices) && value.choices.length === ARRANGE[value.type] &&
+      value.choices.every(c => text(c, 200)) && new Set(value.choices.map(c => c.trim())).size === value.choices.length && isArrangement(value.answer)) {
+    return { type: value.type, q: value.q, choices: [...value.choices], answer: value.answer, explain: value.explain };
   }
   throw new Error('invalid question type or answer');
 }

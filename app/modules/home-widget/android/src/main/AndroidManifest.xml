@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- 홈 화면 위젯: 연속 공부 일수 + 오늘의 주제 -->
+    <receiver android:name="expo.modules.homewidget.HomeWidgetProvider" android:exported="false" android:label="@string/home_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget_info" />
+    </receiver>
+  </application>
+</manifest>

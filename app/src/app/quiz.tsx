@@ -10,18 +10,20 @@ import { Badge, Btn, levelTone, Row, T, tap } from "@/components/ui";
 import { levelText, topicById } from "@/data";
 import { useApp } from "@/lib/app-state";
 import { confirmQuit } from "@/lib/confirm";
-import { loadQuiz, loadOfflineQuiz, type QuizQuestion } from "@/lib/quiz";
+import { answerText, loadQuiz, loadOfflineQuiz, type QuizQuestion } from "@/lib/quiz";
 import { boostActive } from "@/lib/booster";
 import { changeGuestItem, useItems } from "@/lib/items";
 import { calcRp, domainMastery, userLevel } from "@/lib/rank";
 import { sfx } from "@/lib/sfx";
-import { calcStreak } from "@/lib/stats";
+import { calcStreak, DAILY_XP_STUDY_LIMIT, dailyXpDone } from "@/lib/stats";
 import type { WrongAnswer } from "@/lib/types";
 import { radius, raised, screenBg, shadow, useColors } from "@/theme";
 import { Icon } from "@/components/Icon";
+import { Explain } from "@/components/Explain";
+import { ArrangeBoard } from "@/components/ArrangeBoard";
 
 export const isCorrect = (q: QuizQuestion, a: number | boolean | undefined) => a !== undefined && a === q.answer;
-export const answerText = (q: QuizQuestion) => (q.type === "mc" ? q.choices[q.answer] : q.answer ? "O (맞다)" : "X (틀리다)");
+export { answerText };
 
 export default function Quiz() {
   const { active } = useApp();
@@ -153,6 +155,10 @@ function QuizInner() {
       rp.parts.push({ label: "경험치 2배 부스터", value: rp.total });
       rp.total *= 2;
     }
+    if (dailyXpDone(records)) {
+      rp.total = 0;
+      rp.parts = [{ label: `오늘 ${DAILY_XP_STUDY_LIMIT}판 모두 받았어요`, value: 0 }];
+    }
     const rpBefore = xp;
     const topicBefore = domainMastery(topic.domain, records);
     // 서버 발급 문제는 원래 ID, 내장 문제는 학습에 고정한 별도 ID를 사용한다.
@@ -197,6 +203,7 @@ function QuizInner() {
     q={q}
     index={idx}
     count={quiz.questions.length}
+    topicId={topic.id}
     topicName={topic.ko}
     badges={<Row gap={6}><Badge label={topic.categoryName} /><Badge label={levelText(topic.lv)} tone={levelTone(topic.level)} />{!!saveError&&<T color="accent">{saveError}</T>}</Row>}
     saving={saving}
@@ -209,8 +216,8 @@ function QuizInner() {
   />;
 }
 
-export function QuestionView({ q, index, count, topicName, badges, saving, onQuit, onNext, hint }: {
-  q: QuizQuestion; index: number; count: number; topicName: string;
+export function QuestionView({ q, index, count, topicId, topicName, badges, saving, onQuit, onNext, hint }: {
+  q: QuizQuestion; index: number; count: number; topicId: string; topicName: string;
   badges: ReactNode; saving: boolean;
   onQuit: () => void; onNext: (answer: number | boolean) => void;
   /** 힌트권 (공부 퀴즈에서만): 남은 개수 · 이 문제에서 지운 보기 */
@@ -254,19 +261,22 @@ export function QuestionView({ q, index, count, topicName, badges, saving, onQui
         <View style={{ gap: 6 }}>
           {badges}
           <T size={13} color="muted">
-            {topicName} · {q.type === "mc" ? "4지선다" : "O / X"}
+            {topicName} · {{ mc: "4지선다", ox: "O / X", order: "순서 맞추기", match: "짝 맞추기" }[q.type]}
             {q.src === "ai" ? " · AI 출제" : q.src === "bank" ? " · 기본 문제" : ""}
           </T>
           {q.src === "offline" && <T size={12} color="accent">연습 문제예요 (퀴즈 AI에 연결되면 새 문제로 바뀌어요)</T>}
         </View>
-        <T size={21} weight="bold" style={{ lineHeight: 31 }}>{q.q}</T>
+        {/* 짝 맞추기: 괄호 속 용어 목록은 아래 칸과 같아서 뺌 */}
+        <T size={21} weight="bold" style={{ lineHeight: 31 }}>{q.type === "match" ? q.q.split("? (")[0] + "?" : q.q}</T>
 
         {hint && q.type === "mc" && (hint.hidden || hint.count > 0) ? (
           <Btn title={`힌트 ${hint.count}`} size="sm" icon={<Icon name="bulb" size={20} />} loading={hint.busy} disabled={answered || !!hint.hidden} onPress={hint.onUse} style={{ alignSelf: "flex-end" }} />
         ) : null}
         {hint?.notice ? <T size={13} color="accent">{hint.notice}</T> : null}
 
-        {q.type === "mc" ? (
+        {q.type === "order" || q.type === "match" ? (
+          <ArrangeBoard q={q} picked={picked as number | null} onSubmit={choose} />
+        ) : q.type === "mc" ? (
           <View style={{ gap: 10 }}>
             {q.choices.map((ch, i) => (
               <Pressable
@@ -323,9 +333,9 @@ export function QuestionView({ q, index, count, topicName, badges, saving, onQui
             <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: correct ? c.success : c.accent }}>
               <Icon name={correct ? "check" : "close"} size={16} color="#ffffff" />
             </View>
-            <T size={18} weight="bold" color={correct ? "success" : "accent"} style={{ flex: 1 }}>{correct ? "정답이에요!" : `아쉬워요. 정답: ${answerText(q)}`}</T>
+            <T size={18} weight="bold" color={correct ? "success" : "accent"} style={{ flex: 1 }}>{correct ? "정답이에요!" : q.type === "mc" || q.type === "ox" ? `아쉬워요. 정답: ${answerText(q)}` : "아쉬워요. 바르게 놓으면 이래요"}</T>
           </Row>
-          <T size={15} color="ink2">{q.explain}</T>
+          <Explain topicId={topicId} q={q.q} text={q.explain} size={15} />
           <Btn
             title={index + 1 >= count ? "결과 보기" : "다음 문제"}
             variant={correct ? "primary" : "accent"}

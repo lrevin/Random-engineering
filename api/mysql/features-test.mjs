@@ -10,6 +10,7 @@ import {databaseStore} from './question-service.mjs';
 import {verifyBankItems} from './verify-bank.mjs';
 import {question} from '../shared/question-store.mjs';
 import {purgeExpiredAccounts} from './account-service.mjs';
+import {wrongAnswer} from './test-answers.mjs';
 test('authenticated friends, authoritative wallet, catalog and original-question verification',async t=>{
  const db=await connect(),auth=createAuth({secret:randomBytes(48).toString('base64url')}),members=createMemberService({auth});
  const server=createServer({store:databaseStore(db),auth});server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -76,7 +77,7 @@ test('authenticated friends, authoritative wallet, catalog and original-question
   const upload=async r=>(await(await fetch(url+'/me/records',{method:'PUT',headers:{authorization:ha,'content-type':'application/json'},body:JSON.stringify({records:[r]})})).json()).results[0];
   const result=await upload(record);assert.equal(result.ok,true);assert.equal(result.record.verificationStatus,'server_verified');
   const [[n]]=await db.execute('SELECT COUNT(*) AS n FROM quiz_attempt_items WHERE attempt_id=? AND question_id IS NOT NULL',[record.id]);assert.equal(Number(n.n),7);
-  const bad=structuredClone(record);bad.id=randomUUID();const item=bad.items[0];item.question.answer=item.question.type==='ox'?!item.question.answer:(item.question.answer+1)%4;item.answer=item.question.answer;
+  const bad=structuredClone(record);bad.id=randomUUID();const item=bad.items[0];item.question.answer=wrongAnswer(item.question);item.answer=item.question.answer;
   assert.equal((await upload(bad)).error,'bank_question_mismatch');
   assert.equal((await upload(record)).ok,true);
  });

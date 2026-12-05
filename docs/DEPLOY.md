@@ -109,7 +109,7 @@ sudo systemctl daemon-reload && sudo systemctl start ppobgong-api && sudo system
 ## 8. 확인
 
 ```bash
-curl -s https://ppobgong.o-r.kr/health          # mysql · kakao:true
+curl -s https://ppobgong.kro.kr/health          # mysql · kakao:true
 curl -s http://127.0.0.1:18788/health           # (EC2 안) 터널이 연결되면 {"ok":true,"model":"qwen3:14b",...}
 journalctl -u ppobgong-api -n 50 --no-pager      # 오류 없는지
 ```

@@ -12,6 +12,7 @@ import {hash} from '../shared/question-store.mjs';
 import {questKey,questsFor} from './policy/quests.mjs';
 import {questPeriodEnd} from './policy/quest-time.mjs';
 import {createBattleService} from './battle-service.mjs';
+import {wrongAnswer} from './test-answers.mjs';
 const parse=v=>typeof v==='string'?JSON.parse(v):v;
 test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',async t=>{
  const db=await connect(),auth=createAuth({secret:randomBytes(48).toString('base64url')}),users=[];
@@ -24,7 +25,7 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
  const answers=x=>x.items.map(i=>i.question.answer);
  const finishStudy=async(x,correct=7)=>{
   const qs=x.studyEndedAt?x:await event(x,'quiz');
-  const body={id:qs.id,attemptId:qs.id,topicId:qs.topicId,memo:'',studySec:999999,score:0,total:7,studiedAt:clock.toISOString(),items:qs.items.map((i,n)=>({question:{...i.question,answer:i.question.type==='mc'?0:true},answer:n<correct?i.question.answer:i.question.type==='mc'?(i.question.answer+1)%4:!i.question.answer}))};
+  const body={id:qs.id,attemptId:qs.id,topicId:qs.topicId,memo:'',studySec:999999,score:0,total:7,studiedAt:clock.toISOString(),items:qs.items.map((i,n)=>({question:{...i.question,answer:{mc:0,ox:true}[i.question.type]??123},answer:n<correct?i.question.answer:wrongAnswer(i.question)}))};
   const response=await records.upload(h,{records:[body]});assert.equal(response.results[0].ok,true,JSON.stringify(response));return {record:response.results[0].record,body};
  };
  const premium=async()=>{const w=await members.wallet(h);w.state.premium=true;await db.execute('INSERT INTO wallet_operations(user_id,request_id,request_hash,action,payload,result_json) VALUES (?,?,?,?,?,?)',[a.user.id,randomUUID(),Buffer.from(hash({premium:true}),'hex'),'admin_grant','{}',JSON.stringify(w)]);};
@@ -51,7 +52,7 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   assert.equal((await records.upload(h,{records:[firstBody]})).results[0].record.id,firstRecord.id);
  });
  await t.test('서버 점수로 정정·잘못된 보기 거절·다른 답안 재전송 충돌',async()=>{
-  const changed=structuredClone(firstBody);changed.items[0].answer=typeof changed.items[0].answer==='boolean'?!changed.items[0].answer:(changed.items[0].answer+1)%4;
+  const changed=structuredClone(firstBody);changed.items[0].answer=wrongAnswer(changed.items[0].question,changed.items[0].answer);
   assert.equal((await records.upload(h,{records:[changed]})).results[0].error,'record_conflict');
   const x=await issue('study',{topicId,studySec:0}),q=await event(x,'quiz');
   const bad={...firstBody,id:x.id,attemptId:x.id,items:q.items.map(i=>({question:i.question,answer:'bad'}))};
@@ -86,7 +87,7 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
  await t.test('복습 완료·5개 자동 지급 원자성·동시 재전송 중복 없음',async()=>{
   const before=(await members.wallet(h)).balance;
   const [x,y]=await Promise.all([activity.complete(h,recall.id,{answers:answers(recall)}),activity.complete(h,recall.id,{answers:answers(recall)})]);assert.equal(x.completedAt,y.completedAt);assert.equal((await members.wallet(h)).balance,before+5);assert.equal((await activity.status(h)).recall.length,0);
-  const different=answers(recall);different[0]=recall.items[0].question.type==='mc'?(Number(different[0])+1)%4:!different[0];await assert.rejects(activity.complete(h,recall.id,{answers:different}),{code:'answer_conflict'});
+  const different=answers(recall);different[0]=wrongAnswer(recall.items[0].question,different[0]);await assert.rejects(activity.complete(h,recall.id,{answers:different}),{code:'answer_conflict'});
  });
  await t.test('복습 보상 원장 오류는 완료·지급 모두 롤백',async()=>{
   clock=new Date(+clock+2*86400000);const x=await issue('recall'),before=(await members.wallet(h)).balance;
@@ -122,12 +123,16 @@ test('특수 보상·출제 증거·학습 단계·숨김 실제 MySQL 통합',a
   await op(key,request);await op(key,request);assert.equal((await members.wallet(h)).balance,before+12);await assert.rejects(op(key),{code:'already_claimed'});
  });
  await t.test('은행에 없는 대체 문제도 재현·서버 채점하며 영구 문제 은행을 늘리지 않음',async()=>{
-  const [[t]]=await db.execute("SELECT t.id FROM topics t WHERE t.is_active=1 AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.topic_id=t.id) LIMIT 1");assert(t);
+  const [[t]]=await db.execute("SELECT t.id FROM topics t WHERE t.is_active=1 AND t.id<>? ORDER BY t.id DESC LIMIT 1",[topicId]);assert(t);
+  // 모든 주제에 문제가 있으므로 이 주제의 문제를 잠시 끄고 확인
+  await db.execute("UPDATE questions SET status='disabled' WHERE topic_id=? AND status='published'",[t.id]);
+  try{
   const [[before]]=await db.execute('SELECT COUNT(*) AS n FROM questions');
   const a=await issue('study',{topicId:t.id,studySec:0}),q=await event(a,'quiz');assert(q.items.every(i=>i.question.src==='offline'));
   for(const [index,item]of q.items.entries())assert.deepEqual(item.question,{...reproducePractice(item.question.material,item.question.seed,index+1),topicId:t.id});
   assert.equal((await finishStudy(q)).record.verificationStatus,'server_verified');
   const [[after]]=await db.execute('SELECT COUNT(*) AS n FROM questions');assert.equal(after.n,before.n);
+  }finally{await db.execute("UPDATE questions SET status='published' WHERE topic_id=? AND status='disabled'",[t.id]);}
  });
  await t.test('최고 연속일 마일스톤은 재화·스킨·칭호 원자 지급·자동 장착 없음',async()=>{
   const end=new Date(clock);

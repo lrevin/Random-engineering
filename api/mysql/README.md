@@ -5,7 +5,7 @@
 
 ## 실행 설정
 
-앱의 app/.env.local에는 EXPO_PUBLIC_API_URL을 설정합니다. 공통 서버는 https://ppobgong.o-r.kr,
+앱의 app/.env.local에는 EXPO_PUBLIC_API_URL을 설정합니다. 공통 서버는 https://ppobgong.kro.kr,
 Android 에뮬레이터의 PC 백엔드는 http://10.0.2.2:8788입니다.
 API 주소를 변경하면 개발 서버를 재시작하거나 APK를 다시 빌드합니다.
 서버 비밀번호·JWT_SECRET은 api/server/.env에서만 관리합니다.

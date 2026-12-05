@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
-import Svg, { Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 import { DomainIcon, Icon } from "@/components/Icon";
 import { Screen, T, tap } from "@/components/ui";
 import { DOMAINS, TOPICS, type Domain } from "@/data";
@@ -13,6 +13,8 @@ import { radius, shadow, useColors } from "@/theme";
 const WORLD_IMG = require("../../assets/atlas/world.webp");
 const INK = "#4a3520";
 const GOLD = "#e0a800";
+/** 미개척 구역을 덮는 회색 (80%) */
+const FOG = "#8b8b8f";
 
 type Progress = { done: number; total: number; ratio: number };
 
@@ -21,7 +23,7 @@ const SHORT: Record<string, string> = { env: "환경·에너지", bio: "바이�
 
 /**
  * 분야 지도: 16개 분야를 실제 지도처럼 공학 대륙 · 과학 대륙의 구역으로 펼쳐 놓고,
- * 지도 그림 위에 진행 상태를 올림(미개척 구역은 옅은 빗금, 다 공부한 구역은 금빛 테두리).
+ * 지도 그림 위에 진행 상태를 올림(미개척 구역은 회색으로 덮고, 다 공부한 구역은 금빛 테두리).
  * 구역을 누르면 그 분야의 세부 지역 지도(atlas-region)로 들어감.
  */
 export default function Atlas() {
@@ -77,25 +79,23 @@ export default function Atlas() {
         <View style={{ width: mapW, height: mapH, borderRadius: radius.lg, overflow: "hidden", padding: B, ...shadow(c, 2) }}>
           {/* 지도 그림 (바다 · 지형 · 테두리까지 그려진 그림 파일) */}
           <Image source={WORLD_IMG} style={{ position: "absolute", left: 0, top: 0, width: mapW, height: mapH }} resizeMode="stretch" accessibilityIgnoresInvertColors />
-          <Svg width={mapW} height={mapH} viewBox={`0 0 ${ATLAS_VIEW.w} ${ATLAS_VIEW.h}`}>
-            <Defs>
-              <Pattern id="atlas-fog" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <Line x1={0} y1={0} x2={0} y2={7} stroke="#3b2a1a" strokeWidth={1.2} />
-              </Pattern>
-            </Defs>
-            {/* 미개척 구역은 옅은 빗금, 정복한 구역은 금빛 테두리 */}
-            {DOMAINS.map((d) => {
-              const r = ATLAS_REGIONS[d.id];
-              const p = byDomain.get(d.id);
-              if (!r || !p) return null;
-              return (
-                <G key={d.id}>
-                  {p.done === 0 && <Path d={r.d} fill="url(#atlas-fog)" opacity={0.28} />}
-                  {p.ratio >= 1 && <Path d={r.d} fill="none" stroke={GOLD} strokeWidth={2.4} strokeLinejoin="round" />}
-                </G>
-              );
-            })}
-          </Svg>
+          {/* 덮은 색이 지도 테두리를 넘지 않게 안쪽만 보임 */}
+          <View style={{ width: mapW - B * 2, height: mapH - B * 2, overflow: "hidden" }}>
+            <Svg width={mapW} height={mapH} viewBox={`0 0 ${ATLAS_VIEW.w} ${ATLAS_VIEW.h}`}>
+              {/* 미개척 구역은 회색으로 덮고(경계선은 남김), 정복한 구역은 금빛 테두리 */}
+              {DOMAINS.map((d) => {
+                const r = ATLAS_REGIONS[d.id];
+                const p = byDomain.get(d.id);
+                if (!r || !p) return null;
+                return (
+                  <G key={d.id}>
+                    {p.done === 0 && <Path d={r.d} fill={FOG} fillOpacity={0.8} stroke="#5f5f64" strokeWidth={1} strokeLinejoin="round" />}
+                    {p.ratio >= 1 && <Path d={r.d} fill="none" stroke={GOLD} strokeWidth={2.4} strokeLinejoin="round" />}
+                  </G>
+                );
+              })}
+            </Svg>
+          </View>
 
           {/* 구역 이름표 (누르면 그 지역 열기) */}
           {DOMAINS.map((d) => {
@@ -117,7 +117,7 @@ export default function Atlas() {
 
         {/* 범례 */}
         <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-          <Legend swatch={<Svg width={16} height={16}><Rect width={16} height={16} rx={4} fill="#c9b98f" /><Path d="M0 16 L16 0 M-4 8 L8 -4 M8 20 L20 8" stroke="#3b2a1a" strokeOpacity={0.45} strokeWidth={1.2} /></Svg>} label="미개척" />
+          <Legend swatch={<View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: FOG }} />} label="미개척" />
           <Legend swatch={<View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: "#7cb56a" }} />} label="탐험 중" />
           <Legend swatch={<View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: "#7cb56a", borderWidth: 2, borderColor: GOLD }} />} label="정복" />
         </View>

@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showDialog } from "@/components/Dialog";
 import { Icon } from "@/components/Icon";
+import { Explain } from "@/components/Explain";
 import { SectionTitle } from "@/components/StatTile";
 import { Badge, Btn, Card, Row, Screen, T } from "@/components/ui";
 import { certById, topicById, CERTS, isCertId, type CertDef } from "@/data";
@@ -126,6 +127,7 @@ export default function Exam() {
         q={item.q}
         index={idx}
         count={paper.items.length}
+        topicId={item.topic.id}
         topicName={item.topic.ko}
         badges={<Row gap={6}><Badge label={`${item.subject + 1}과목`} tone="navy" /><Badge label={paper.subjects[item.subject]} />{resumed && idx === answers.length && <Badge label="이어서 푸는 중" tone="accent" />}</Row>}
         saving={false}
@@ -198,7 +200,7 @@ export default function Exam() {
                 <T size={12} color="muted">{x.subject + 1}과목 · {paper.subjects[x.subject]} · {x.topic.ko}</T>
                 <T size={15} weight="semibold">{x.q.q}</T>
                 <T size={14} color="success" weight="semibold">정답: {answerText(x.q)}</T>
-                <T size={14} color="ink2">{x.q.explain}</T>
+                <Explain topicId={x.topic.id} q={x.q.q} text={x.q.explain} />
               </Card>
             ))}
           </>

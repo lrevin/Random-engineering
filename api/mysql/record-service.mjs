@@ -1,4 +1,4 @@
-import {rewardEligibility,rewardSql,initialRewardState,REWARD_POLICY_VERSION,CLIENT_RECORD_DAILY_LIMIT} from './reward-eligibility.mjs';
+import {rewardEligibility,rewardSql,initialRewardState,REWARD_POLICY_VERSION,CLIENT_RECORD_DAILY_LIMIT,capDailyXp} from './reward-eligibility.mjs';
 import {gradeIssued} from './special-reward-policy.mjs';
 import {issuedItems} from './reward-evidence.mjs';
 import {instant} from './purchase-policy.mjs';
@@ -7,7 +7,7 @@ import {verifyBankItems} from './verify-bank.mjs';
 import { randomUUID } from 'node:crypto';
 import { connect, transaction } from '../server/db.mjs';
 import { AuthError } from '../server/auth.mjs';
-import { question, hash } from '../shared/question-store.mjs';
+import { question, hash, validAnswer, answerText } from '../shared/question-store.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sourceSet=new Set(['bank','ai','offline']);
@@ -27,7 +27,7 @@ export function validateRecord(p) {
   let q;try{q=question(item.question);}catch{throw new RecordError('invalid_answers');}
   const src=item.question.src??'offline';if(!sourceSet.has(src))throw new RecordError('invalid_answers');
   const answer=item.answer??null;
-  if(answer!==null && (q.type==='mc'? !Number.isInteger(answer)||answer<0||answer>3 : typeof answer!=='boolean'))throw new RecordError('invalid_answers');
+  if(answer!==null && !validAnswer(q,answer))throw new RecordError('invalid_answers');
   return {question:{...q,src},answer};
  });
  const score=items.filter(i=>i.answer!==null&&i.answer===i.question.answer).length;
@@ -72,7 +72,7 @@ export function createRecordService({auth,connectionFactory=connect,now=()=>new 
     rewardStatus:r.reward_status,rewardReason:r.reward_reason,rewardPolicyVersion:r.reward_policy_version,timeValidationStatus:r.time_validation_status,eligibility,hiddenAt:r.hidden_at?iso(r.hidden_at):null,level:['','기초','중급','심화'][r.difficulty],memo:r.memo,score:r.score,total:r.quiz_total,rp:r.rp,studySec:r.study_sec,
     studiedAt:iso(r.studied_at),studyDate:r.study_date,changeSeq:String(r.change_seq),synced:true,verificationStatus:r.verification_status,
     quizSource:snapshots.some(q=>q.src==='ai')?'ai':snapshots.some(q=>q.src==='bank')?'bank':'offline',
-    wrong:items.filter(i=>Number(i.is_correct)===0).map(i=>{const q=json(i.question_snapshot);return {q:q.q,answer:q.type==='mc'?q.choices[q.answer]:q.answer?'O (맞다)':'X (틀리다)',explain:q.explain};}),
+    wrong:items.filter(i=>Number(i.is_correct)===0).map(i=>{const q=json(i.question_snapshot);return {q:q.q,answer:answerText(q),explain:q.explain};}),
     items:items.map(i=>{const s=json(i.question_snapshot);return {stage:s.stage??'main',question:{...question(s),src:s.src},answer:i.submitted_answer===null?null:json(i.submitted_answer)};}),
     xpParts:details.parts??[],streak:details.streak??0};
   });
@@ -84,7 +84,9 @@ export function createRecordService({auth,connectionFactory=connect,now=()=>new 
   const xp=calculateXp(topic.difficulty,score,Number(prior.n),streak,total);
   const multiplier=(canonical||items.every(i=>i.question.src!=='offline'))&&studied<=received&&received-studied<=300000?await boostMultiplier(db,user.id,studied):1;
   if(multiplier===2){xp.parts.push({label:'부스터 2배',value:xp.total});xp.total*=2;}
-  return {...xp,multiplier,eligibilityPolicyVersion:REWARD_POLICY_VERSION};
+  // 회원 행을 잠근 거래 안이라 동시에 올려도 하루 제한을 넘지 않는다.
+  const [[today]]=await db.execute("SELECT COUNT(*) AS n FROM study_records WHERE user_id=? AND study_date=? AND study_type='study' AND reward_status='eligible' AND rp>0",[user.id,studyDate]);
+  return capDailyXp({...xp,multiplier,eligibilityPolicyVersion:REWARD_POLICY_VERSION},Number(today.n));
  }
  async function one(db,user,id){return (await read(db,user,[id]))[0]??null;}
  return {

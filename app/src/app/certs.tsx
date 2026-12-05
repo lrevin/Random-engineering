@@ -18,12 +18,7 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 시험일까지 남은 날 (오늘이면 0, 지났으면 음수) */
-const daysLeft = (key: string) => {
-  const [y, m, d] = key.split("-").map(Number);
-  const t = new Date(y, m - 1, d).getTime();
-  const n = new Date();
-  return Math.round((t - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 86400000);
-};
+const daysLeft = (key: string) => Math.round((Date.parse(key) - Date.parse(dateKey(new Date()))) / 86400000);
 const fmtDay = (key: string) => {
   const [y, m, d] = key.split("-").map(Number);
   return `${y}. ${m}. ${d}. (${DOW[new Date(y, m - 1, d).getDay()]})`;
@@ -86,7 +81,7 @@ export default function Certs() {
             <Icon name="medal" size={36} />
             <View style={{ flex: 1 }}>
               <T size={19} weight="bold">{cert.name}</T>
-              <T size={12} color="muted">{date ? `시험일 ${fmtDay(date)}` : "시험일을 정하면 디데이를 보여 줘요"}</T>
+              <T size={12} color="muted">{date ? fmtDay(date) : "시험일 없음"}</T>
             </View>
           </Row>
           <Pressable
@@ -95,7 +90,7 @@ export default function Certs() {
             accessibilityLabel="시험일 정하기"
             style={{ borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: left === null ? c.chip : left <= 7 ? c.accent : c.navy }}
           >
-            <T size={18} weight="bold" style={{ color: left === null ? c.ink2 : "#ffffff" }}>
+            <T size={18} weight="bold" style={{ color: left === null ? c.ink2 : left <= 7 ? c.accentInk : c.navyInk }}>
               {left === null ? "D-?" : left > 0 ? `D-${left}` : left === 0 ? "D-DAY" : "종료"}
             </T>
           </Pressable>
@@ -115,6 +110,15 @@ export default function Certs() {
               <Btn title="저장" size="sm" variant="primary" onPress={() => { setDate(cert.id, draft); setEditing(null); }} style={{ flex: 1 }} />
             </Row>
           </View>
+        )}
+
+        {!isEditing && (
+          <Btn
+            title={left === null || left <= 0 ? "시험일 정하기" : "오늘 공부할 주제 보기"}
+            variant="primary"
+            icon={<Icon name="calendar" size={22} />}
+            onPress={() => { if (left === null || left <= 0) setEditing(cert.id); else router.push({ pathname: "/cert-plan", params: { id: cert.id } }); }}
+          />
         )}
 
         {/* 전체 진도 + 과목별 진도 */}
@@ -177,7 +181,6 @@ export default function Certs() {
       </Row>
       {mine.length ? (
         <>
-          <T color="ink2">준비 중인 자격증의 진도와 시험일을 한눈에 봐요. 오른쪽 위 디데이를 눌러 시험일을 정할 수 있어요.</T>
           {mine.map(card)}
         </>
       ) : (

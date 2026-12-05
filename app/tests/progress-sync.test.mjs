@@ -11,7 +11,7 @@ function load(name,deps){
  new Function('exports','require',code)(exports,key=>{assert.ok(Object.hasOwn(deps,key),`Unexpected dependency: ${key}`);return deps[key];});
  return exports;
 }
-const LOCAL_KEYS={exam:{key:'pg.exam'},reviewDone:{key:'pg.review.done2'},recall:{key:'pg.recall'},certDates:{key:'pg.certDates'}};
+const LOCAL_KEYS={exam:{key:'pg.exam'},reviewDone:{key:'pg.review.done2'},recall:{key:'pg.recall'},certDates:{key:'pg.certDates'},favs:{key:'pg.favs'}};
 
 function setup(server={}){
  const mem=new Map();
@@ -22,7 +22,7 @@ function setup(server={}){
   const name=path.split('/').pop(),at=`t${++clock}`;
   server[name]={value:body.value,updatedAt:at};puts.push([name,body.value]);return {updatedAt:at};
  }};
- const mod=load('progress-sync',{'@react-native-async-storage/async-storage':{__esModule:true,default:storage},'./auth':{mysqlAuth:api},'./local-data':{LOCAL_KEYS}});
+ const mod=load('progress-sync',{'@react-native-async-storage/async-storage':{__esModule:true,default:storage},'./auth':{mysqlAuth:api},'./auth-client':{AuthApiError:class extends Error{}},'./local-data':{LOCAL_KEYS}});
  return {mem,puts,server,sync:(id='u1')=>mod.syncProgress(id,()=>true)};
 }
 

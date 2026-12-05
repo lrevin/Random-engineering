@@ -5,7 +5,7 @@
 
 - **GitHub:** https://github.com/lrevin/Random-engineering
 - **기본 작업 브랜치:** `develop` (`main`은 발표 · 배포용)
-- **운영 서버:** https://ppobgong.o-r.kr (AWS EC2 + RDS MySQL)
+- **운영 서버:** https://ppobgong.kro.kr (AWS EC2 + RDS MySQL)
 
 ---
 
@@ -82,7 +82,7 @@ npm ci
 ```bash
 cp .env.example .env.local
 ```
-- `EXPO_PUBLIC_API_URL=https://ppobgong.o-r.kr` (운영 서버, 기본)
+- `EXPO_PUBLIC_API_URL=https://ppobgong.kro.kr` (운영 서버, 기본)
 - 로컬 API 서버로 시험할 때만 `http://10.0.2.2:8788`(에뮬레이터) 또는 `http://localhost:8788` + `adb reverse`
 
 ### 개발용 앱 설치 · 실행
@@ -145,7 +145,7 @@ npm test                              # 85개
 - 카드 번호 · 주민등록번호 등은 사용자가 직접 입력.
 - **포트 8081(BuildUp Metro)을 끄지 않음.** 뽑공은 8092.
 - 화면 변경은 **에뮬레이터 스크린샷으로 직접 확인**하고 보고.
-- 앱은 특별한 요청이 없으면 **운영 서버**(`https://ppobgong.o-r.kr`)에 붙여 실행.
+- 앱은 특별한 요청이 없으면 **운영 서버**(`https://ppobgong.kro.kr`)에 붙여 실행.
 - 문제 은행 작성은 김주안 담당 (현재 완료).
 - 사용자가 만든 HWP · PPT를 고칠 때는 먼저 백업하고, 다시 생성해서 덮어쓰지 말고 필요한 부분만 수정.
 
