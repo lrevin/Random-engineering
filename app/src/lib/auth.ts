@@ -30,6 +30,8 @@ export function authErrorMessage(error: unknown) {
     study_limit:"학습 시간을 더 추가할 수 없어요.",
     invalid_credentials: "이메일 또는 비밀번호가 맞지 않아요.",
     invalid_email: "이메일 형식을 확인해 주세요.",
+    wrong_password: "지금 비밀번호가 맞지 않아요.",
+    no_password: "카카오로 가입한 계정은 비밀번호가 없어요.",
     email_taken: "이미 가입된 이메일이에요. 로그인해 주세요.",
     weak_password: "비밀번호는 8자 이상으로 정해 주세요.",
     unauthorized: "로그인이 만료됐어요. 다시 로그인해 주세요.",

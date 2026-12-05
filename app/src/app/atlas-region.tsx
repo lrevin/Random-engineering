@@ -2,15 +2,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Animated, Easing, Image, Pressable, useWindowDimensions, View } from "react-native";
 import Svg, { Path, Polyline } from "react-native-svg";
-import { showDialog } from "@/components/Dialog";
 import { DomainIcon, domainColor, Icon } from "@/components/Icon";
 import { ProgressBar } from "@/components/Quests";
 import { Btn, Screen, T, tap } from "@/components/ui";
 import { domainById, TOPICS, type Topic } from "@/data";
 import { ATLAS_SUB, SUB_VIEW } from "@/data/atlas-regions";
 import { useApp } from "@/lib/app-state";
-import { studyMinutesFor } from "@/lib/economy";
-import { prefetchQuiz } from "@/lib/quiz";
+import { useStartTopic } from "@/lib/start-topic";
 import { radius, shadow, useColors } from "@/theme";
 
 /** 섬 그림 (분야마다 1장, 1006×1230) · 현 위치 핀 */
@@ -48,7 +46,8 @@ export default function AtlasRegion() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const domain = domainById(String(id ?? ""));
   const map = ATLAS_SUB[String(id ?? "")];
-  const { records, prefs, premium, active, setActive } = useApp();
+  const { records } = useApp();
+  const start = useStartTopic();
   const c = useColors();
   const { width } = useWindowDimensions();
 
@@ -108,21 +107,6 @@ export default function AtlasRegion() {
     const s = subs[i];
     setPick(s?.unlocked ? pickFrom(s.list, studied) : null);
   };
-  const start = (t: Topic) => {
-    if (active) {
-      showDialog({ icon: "hourglass", title: "진행 중인 주제가 있어요", message: "먼저 끝내거나 그만둔 뒤 탐험할 수 있어요." });
-      return;
-    }
-    const min = studyMinutesFor(prefs.studyMinutes, premium);
-    prefetchQuiz(t);
-    setActive({
-      topicId: t.id, stage: "study", memo: "",
-      studyTotal: min * 60, studyLeft: min * 60, studyUsed: 0,
-      quizOnly: false, quiz: null, result: null, startedAt: new Date().toISOString(), endAt: null,
-    });
-    router.replace("/study");
-  };
-
   // 열린 지역끼리 잇는 탐험 길 (점선)
   const trail = subs.filter((s) => s.unlocked).map((s) => `${map.cells[s.i]?.cx},${map.cells[s.i]?.cy}`).join(" ");
   const prev = cur && cur.i > 0 ? subs[cur.i - 1] : null;

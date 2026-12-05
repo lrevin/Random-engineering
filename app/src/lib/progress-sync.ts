@@ -1,5 +1,5 @@
 /**
- * 기기에만 있던 학습 진행(모의고사 결과 · 오답 해결 · 복습 시각 · 자격증 시험일)을 계정에 보관 (GET/PUT /me/progress).
+ * 기기에만 있던 학습 진행(모의고사 결과 · 오답 해결 · 복습 시각 · 자격증 시험일 · 찜한 주제)을 계정에 보관 (GET/PUT /me/progress).
  * 재화가 아닌 학습 기록이라 단순하게 맞춤:
  *  - 이 기기에서 이 계정으로 처음 맞추거나, 기기에 값이 없으면 → 서버 값을 받음
  *  - 기기 값이 지난번 맞춘 뒤 바뀌었으면 → 서버에 올림 (두 기기에서 동시에 바꿨으면 나중에 올린 쪽이 이김)
@@ -8,6 +8,7 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { mysqlAuth } from "./auth";
+import { AuthApiError } from "./auth-client";
 import { LOCAL_KEYS } from "./local-data";
 
 const NAMES = {
@@ -15,6 +16,7 @@ const NAMES = {
   reviewDone: LOCAL_KEYS.reviewDone.key,
   recall: LOCAL_KEYS.recall.key,
   certDates: LOCAL_KEYS.certDates.key,
+  favs: LOCAL_KEYS.favs.key,
 } as const;
 type Name = keyof typeof NAMES;
 type Meta = Partial<Record<Name, { raw: string; at: string }>>;
@@ -51,7 +53,13 @@ async function run(userId: string, isCurrent: () => boolean) {
       let value: unknown;
       try { value = JSON.parse(local); } catch { continue; }
       if (!value || typeof value !== "object") continue;
-      const { updatedAt } = (await mysqlAuth.apiRequest(`/me/progress/${name}`, { value }, "PUT")) as { updatedAt: string };
+      let updatedAt: string;
+      try { ({ updatedAt } = (await mysqlAuth.apiRequest(`/me/progress/${name}`, { value }, "PUT")) as { updatedAt: string }); }
+      catch (e) {
+        // 아직 이 항목을 모르는 예전 서버: 이 항목만 건너뜀
+        if (e instanceof AuthApiError && e.status === 404) continue;
+        throw e;
+      }
       if (!isCurrent()) return;
       meta[name] = { raw: local, at: updatedAt };
     }

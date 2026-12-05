@@ -3,7 +3,9 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
 import { Icon } from "@/components/Icon";
+import { Explain } from "@/components/Explain";
 import { SectionTitle } from "@/components/StatTile";
 import { Badge, Btn, Card, Row, Screen, T } from "@/components/ui";
 import { topicById, type Topic } from "@/data";
@@ -210,7 +212,6 @@ export default function Speed() {
               </T>
             </Row>
           )}
-          <T size={12} color="muted" center>사용자 경험치만 올라가요. 분야 랭크에는 들어가지 않아요.</T>
         </View>
 
         {missed.length > 0 && (
@@ -221,7 +222,7 @@ export default function Speed() {
                 <T size={12} color="muted">{item.topic.categoryName} · {item.topic.ko}</T>
                 <T size={15} weight="semibold">{item.q.q}</T>
                 <T size={14} color="success" weight="semibold">정답: {answerText(item.q)}</T>
-                <T size={14} color="ink2">{item.q.explain}</T>
+                <Explain topicId={item.topic.id} q={item.q.q} text={item.q.explain} />
               </Card>
             ))}
           </>
@@ -237,36 +238,68 @@ export default function Speed() {
 
   // ───────── 시작 화면 ─────────
   const xpLeft = store ? Math.max(0, SPEED_DAILY_XP_CAP - store.xpToday) : SPEED_DAILY_XP_CAP;
+  const member = mode === "user";
+  const rows: [string, string][] = [
+    ["출제 범위", `공부한 주제 ${studied.length}개`],
+    ["문제 유형", "4지선다"],
+    ...(member ? [["정답 1개당", `${SPEED_XP_PER_CORRECT} XP`], ["오늘 더 받을 수 있는 XP", `${xpLeft} XP`]] as [string, string][] : []),
+  ];
   return (
-    <Screen scroll>
+    <Screen scroll contentStyle={{ flexGrow: 1 }}>
       <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
         <T size={26} weight="bold">스피드 퀴즈</T>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기">
           <Icon name="close" size={24} color={c.muted} />
         </Pressable>
       </Row>
-      <T color="ink2">1분 동안 내가 공부한 주제의 4지선다 문제를 최대한 많이 맞혀 보세요.</T>
 
-      <Card style={{ alignItems: "center", gap: 6, paddingVertical: 22 }}>
-        <Icon name="bolt" size={56} />
-        <T size={14} color="muted">내 최고 기록</T>
-        <T size={40} weight="bold">{store?.best ?? 0}<T size={18} weight="bold" color="ink2">개</T></T>
+      {/* 제한 시간 · 최고 기록 + 초시계 */}
+      <View style={{ flexDirection: "row", alignItems: "center", borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: c.accentSoft,
+        experimental_backgroundImage: `linear-gradient(120deg, ${c.accentSoft} 0%, ${c.goldSoft} 100%)`, paddingVertical: 20, paddingLeft: 26, paddingRight: 18, ...shadow(c, 1) }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T size={13} color="ink2">제한 시간</T>
+          <T size={42} weight="bold" style={{ lineHeight: 52 }}>{SPEED_SEC}<T size={17} weight="semibold" color="ink2"> 초</T></T>
+          <T size={15} weight="bold">내 최고 기록  {store?.best ?? 0}개</T>
+        </View>
+        <Stopwatch size={132} />
+      </View>
+
+      <Card style={{ paddingBottom: 8 }}>
+        <T size={17} weight="bold" style={{ marginBottom: 6 }}>이번 도전</T>
+        {rows.map(([label, value], i) => (
+          <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
+            <T size={15} color="ink2" style={{ flex: 1 }}>{label}</T>
+            <T size={15} weight="bold">{value}</T>
+          </View>
+        ))}
       </Card>
 
       {notice?<T color="accent">{notice}</T>:null}
-      <T color="muted">회원 온라인 풀이는 서버에서 채점해요. 게스트·연습 모드는 XP를 지급하지 않아요.</T>
-      <Card style={{ gap: 8 }}>
-        <Row gap={8}><Icon name="star" size={20} /><T size={14}>정답 1개당 <T size={14} weight="bold">{SPEED_XP_PER_CORRECT} XP</T> · 오늘 남은 경험치 {xpLeft} XP</T></Row>
-        <Row gap={8}><Icon name="book" size={20} /><T size={14}>출제 범위: 공부한 주제 {studied.length}개</T></Row>
-        <T size={12} color="muted">분야 랭크와 공부 기록에는 들어가지 않아요.</T>
-      </Card>
-
-      <Btn title="연습 시작 (XP 없음)" onPress={()=>start(true)} disabled={!studied.length}/>
-      <Btn
-        title={studied.length ? "시작" : "먼저 주제를 하나 공부해 주세요"}
-        variant="accent" size="lg" icon={studied.length ? <Icon name="play" size={22} color="#ffffff" /> : undefined}
-        onPress={()=>start(false)} disabled={!studied.length}
-      />
+      <View style={{ flex: 1 }} />
+      <View style={{ gap: 4 }}>
+        <Btn title={!studied.length ? "먼저 주제를 하나 공부해 주세요" : member ? "1분 도전 시작" : "연습하기 · XP 없음"} variant="accent"
+          onPress={()=>start(false)} disabled={!studied.length} style={{ paddingVertical: 15 }} />
+        {member && studied.length > 0 && <Btn title="연습하기 · XP 없음" variant="ghost" onPress={()=>start(true)} />}
+      </View>
     </Screen>
+  );
+}
+
+/** 번개가 그려진 초시계 (테마색) */
+function Stopwatch({ size }: { size: number }) {
+  const c = useColors();
+  return (
+    <Svg width={size} height={size} viewBox="0 0 132 132">
+      <Circle cx={70} cy={76} r={54} fill={c.accent} opacity={0.28} />
+      <G rotation={-8} origin="64, 70">
+        <Rect x={58} y={8} width={12} height={12} fill={c.navyDeep} />
+        <Rect x={52} y={2} width={24} height={11} rx={4} fill={c.navy} />
+      </G>
+      <Circle cx={64} cy={70} r={51} fill={c.paper} stroke={c.navy} strokeWidth={7} />
+      {Array.from({ length: 12 }, (_, i) => (
+        <Line key={i} x1={64} y1={26} x2={64} y2={i % 3 ? 31 : 34} stroke={c.navy} strokeWidth={i % 3 ? 1.6 : 2.4} rotation={i * 30} origin="64, 70" />
+      ))}
+      <Path d="M67 40 L47 74 H61 L58 101 L81 64 H67 Z" fill={c.accent} strokeLinejoin="round" />
+    </Svg>
   );
 }

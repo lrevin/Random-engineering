@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showDialog } from "@/components/Dialog";
 import { Icon } from "@/components/Icon";
+import { Explain } from "@/components/Explain";
 import { SectionTitle } from "@/components/StatTile";
 import { Badge, Btn, Card, Row, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
@@ -86,6 +87,7 @@ function GuestReview({examOnly=false}:{examOnly?:boolean}) {
         q={it.q}
         index={idx}
         count={items.length}
+        topicId={it.wrong.topic.id}
         topicName={it.wrong.topic.ko}
         badges={<Row gap={6}><Badge label={it.changed ? "오답 변형" : "오답 다시"} tone="accent" /><Badge label={it.wrong.topic.categoryName} /></Row>}
         saving={false}
@@ -120,7 +122,7 @@ function GuestReview({examOnly=false}:{examOnly?:boolean}) {
                 <T size={12} color="muted">{it.wrong.topic.categoryName} · {it.wrong.topic.ko}</T>
                 <T size={15} weight="semibold">{it.q.q}</T>
                 <T size={14} color="success" weight="semibold">정답: {answerText(it.q)}</T>
-                <T size={14} color="ink2">{it.q.explain}</T>
+                <Explain topicId={it.wrong.topic.id} q={it.q.q} text={it.q.explain} />
               </Card>
             ))}
           </>

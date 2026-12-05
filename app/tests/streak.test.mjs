@@ -48,3 +48,10 @@ test('듀오링고 방식: 이틀 빠지면 3일째에 지킬 수 있고, 사흘
  // 어제 공부했으면 물어볼 것 없음
  assert.equal(economy.planStreakRescue([rec('2026-11-14')],[],2,now),null);
 });
+
+test('경험치는 하루 5판까지: 어제 기록·0 XP·배틀은 세지 않음',()=>{
+ const day=n=>Array.from({length:n},()=>rec('2026-11-15'));
+ const others=[rec('2026-11-14'),{...rec('2026-11-15'),rp:0},{...rec('2026-11-15'),studyType:'battle'}];
+ assert.equal(stats.dailyXpDone([...day(4),...others],now),false);
+ assert.equal(stats.dailyXpDone(day(5),now),true);
+});

@@ -94,7 +94,7 @@ export default function LeaderboardScreen() {
               <Card style={{ paddingVertical: 10 }}>
                 <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
                   <T size={14} style={{ flex: 1 }}>다른 사람 랭킹에 내 닉네임 보이기</T>
-                  <Switch value={!hidden} onValueChange={toggleShown} trackColor={{ true: c.accent, false: c.line2 }} thumbColor={c.paper} />
+                  <Switch value={!hidden} onValueChange={toggleShown} trackColor={{ true: c.accent, false: c.line2 }} thumbColor="#ffffff" />
                 </Row>
                 {hidden && <T size={12} color="muted">숨김 상태예요. 내 순위는 나에게만 보여요.</T>}
               </Card>

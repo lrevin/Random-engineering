@@ -200,7 +200,7 @@ export default function Home() {
       {active && (
         <Pressable onPress={() => router.push(`/${active.stage}`)}>
           <Card style={{ backgroundColor: c.accentSoft, borderColor: c.accent, paddingVertical: 12 }}>
-            <T weight="semibold" color="accent">진행 중인 주제가 있어요 → 이어서 하기</T>
+            <T weight="semibold" color="accent">{active.stage === "result" ? "끝낸 공부가 있어요 → 결과 보기" : "진행 중인 주제가 있어요 → 이어서 하기"}</T>
           </Card>
         </Pressable>
       )}
@@ -276,7 +276,7 @@ export default function Home() {
               />
             )}
           </View>
-          {active && <T size={13} color={stage === "none" ? "muted" : "ink2"} center style={stage === "none" ? undefined : { backgroundColor: c.paper, borderRadius: 10, overflow: "hidden", paddingVertical: 3 }}>진행 중인 주제를 끝내거나 그만둔 뒤 새로 뽑을 수 있어요.</T>}
+          {active && <T size={13} color={stage === "none" ? "muted" : "ink2"} center style={stage === "none" ? undefined : { backgroundColor: c.paper, borderRadius: 10, overflow: "hidden", paddingVertical: 3 }}>{active.stage === "result" ? "결과를 확인한 뒤 새로 뽑을 수 있어요." : "진행 중인 주제를 끝내거나 그만둔 뒤 새로 뽑을 수 있어요."}</T>}
         </View>
       </View>
     </Screen>

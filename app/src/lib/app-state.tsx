@@ -140,6 +140,8 @@ interface AppStateValue {
   signIn(email: string, password: string): Promise<void>;
   signInKakao(restore?: boolean): Promise<boolean>;
   signOut(): Promise<void>;
+  /** 모든 기기 로그아웃 (서버에 닿지 않으면 오류, 로그인은 그대로) */
+  signOutAll(): Promise<void>;
   cancelDeletion(email: string, password: string): Promise<void>;
   refreshRecords(): Promise<void>;
   refreshWallet(): Promise<void>;
@@ -593,6 +595,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await clearLocal();
   }, [archiveApiAccount, clearLocal]);
 
+  const signOutAll = useCallback(async () => {
+    const id = ownerRef.current;
+    if (id) await syncProgress(id, () => ownerRef.current === id).catch(() => {});
+    await archiveApiAccount();
+    await mysqlAuth.signOutAll();
+    await clearLocal();
+  }, [archiveApiAccount, clearLocal]);
+
   const deleteAccount = useCallback(async () => {
     if (mode === "user") {
       const id = apiSession?.user.id;
@@ -902,11 +912,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     catalogVersion, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
     xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, battleTickets: premium ? Infinity : (mode === "user" ? tickets : refillTickets(tickets)).n + ((mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0), freeTickets: (mode === "user" ? tickets : refillTickets(tickets)).n, boughtTickets: (mode === "user" ? tickets : refillTickets(tickets)).bought ?? 0, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViewsToday: adViews.day === dateKey(new Date()) ? adViews.n : 0, grantAdReward,
-    startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord,
+    startGuest, signUp, signIn, signInKakao, signOut, signOutAll, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord,
   }), [catalogVersion, ready, mode, apiSession, prefs, onboarded, records, active, gears, spendGears, walletNotice, memberAssets, walletBusy, purchaseItem, spendHint, equipCosmetic, startMemberExam,
     xp, freezes, keptDays, buyFreeze, freezeToday, protectStreak, rescue, restoreStreak, dismissRescue, devPreviewRescue, devSeedRecords,
     premium, setPremium, purchasePremium, premiumTickets, premiumUntil, redeemPremiumTicket, tickets, buyBattleTicket, spendBattleTicket, refundBattleTicket, applyBattleXp, claimOnce, uid, questClaims, claimQuest, adViews, grantAdReward,
-    startGuest, signUp, signIn, signInKakao, signOut, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord]);
+    startGuest, signUp, signIn, signInKakao, signOut, signOutAll, cancelDeletion, refreshRecords, refreshWallet, refreshSpeedXp, updateRecordMemo, deleteAccount, updatePrefs, setActive, addRecord, removeRecord, restoreRecord]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -27,6 +27,10 @@ export const fmtDuration = (sec: number) => (sec ? `${Math.floor(sec / 60)}분 $
 // 회원은 서버 판정을 사용하고, 게스트 기록은 기존 기기 규칙을 유지한다.
 export const isRecognizedStudy = (r: StudyRecord) => r.eligibility ? r.eligibility.studyDayEligible : r.rewardStatus === undefined && r.synced !== true && r.countsAsStudy !== false;
 export const recordDay = (r: StudyRecord) => r.studyDate ?? dateKey(new Date(r.studiedAt));
+/** 경험치를 주는 공부는 하루 5판까지 (서버 reward-eligibility.mjs와 같은 값) */
+export const DAILY_XP_STUDY_LIMIT = 5;
+export const dailyXpDone = (records: StudyRecord[], now = new Date()) =>
+  records.filter((r) => !isBattleRecord(r) && r.rp > 0 && recordDay(r) === dateKey(now)).length >= DAILY_XP_STUDY_LIMIT;
 export function studiedToday(records: StudyRecord[], now = new Date()) {
   const k = dateKey(now);
   return records.some((r) => isRecognizedStudy(r) && recordDay(r) === k);

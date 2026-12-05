@@ -15,7 +15,8 @@ export interface WalletState {
 }
 export interface AuthSession {
   accessToken: string; refreshToken: string; expiresAt: number;
-  user: { id: string; email: string | null };
+  /** hasPassword: 이메일로 가입해 비밀번호가 있는 계정인지 (예전 서버에는 없음) */
+  user: { id: string; email: string | null; hasPassword?: boolean };
 }
 export interface AccountProfile {
   nickname: string; interests: string[]; level: 0 | 1 | 2 | 3;
@@ -185,6 +186,24 @@ export function createAuthClient(url: string, storage: SessionStorage, fetcher: 
       }
     },
     ensure, refresh,
+    /** 비밀번호를 바꿀 수 있는 계정인지 (카카오로만 가입했으면 false) */
+    hasPassword() { return !!session && session.user.hasPassword !== false; },
+    /** 비밀번호 바꾸기. 다른 기기는 로그아웃되고 이 기기는 새 로그인으로 이어짐 */
+    async changePassword(currentPassword: string, newPassword: string, pushToken: string | null) {
+      const current = await ensure(false), version = epoch;
+      // 바꾸는 동안 다른 요청이 옛 토큰으로 로그아웃되지 않게, 토큰 갱신이 이 작업을 기다리게 함
+      const task = (async () => {
+        const next = parse(await request("/auth/password", { currentPassword, newPassword, pushToken }, current.accessToken));
+        await commit(next, version); return next;
+      })();
+      refreshTask = task;
+      try { await task; } finally { if (refreshTask === task) refreshTask = null; }
+    },
+    /** 모든 기기 로그아웃. 서버가 처리한 뒤에만 이 기기도 로그아웃함 (실패하면 로그인 유지) */
+    async signOutAll() {
+      await authorized("/auth/logout-all", {}, "POST");
+      ++epoch; await commit(null);
+    },
     async signOut() {
       const current = session; ++epoch;
       try { if (current) await request("/auth/logout", { refreshToken: current.refreshToken }); }

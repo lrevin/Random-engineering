@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Platform, Pressable, Switch, View } from "react-native";
 import { showDialog } from "@/components/Dialog";
 import { MembershipSheet } from "@/components/MembershipSheet";
@@ -13,11 +13,13 @@ import { useApp } from "@/lib/app-state";
 import { useProfileLook } from "@/lib/profile-look";
 import { Avatar } from "@/components/ProfileLook";
 import { FREE_MAX_STUDY_MIN, PREMIUM_MAX_STUDY_MIN, studyMinutesFor } from "@/lib/economy";
-import { notificationsSupported, requestNotificationPermission } from "@/lib/notify";
-import { authErrorMessage } from "@/lib/auth";
+import { notificationsSupported, requestNotificationPermission, rescheduleReminders } from "@/lib/notify";
+import { NOTIFY_KINDS, loadNotifyOff, readNotifyOff, setNotifyOff, type NotifyKind } from "@/lib/notify-prefs";
+import { authErrorMessage, mysqlAuth } from "@/lib/auth";
 import { radius, raised, shadow, useColors } from "@/theme";
 import { Icon, type IconName } from "@/components/Icon";
 import { HomeIntro } from "@/components/HomeIntro";
+import { homeWidgetSupported, pinHomeWidget } from "@/lib/home-widget";
 import { userLevel } from "@/lib/rank";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -105,27 +107,54 @@ const confirm = (title: string, msg: string, ok: string, run: () => void) =>
   showDialog({ title, message: msg, buttons: [{ text: "취소", style: "cancel" }, { text: ok, style: "destructive", onPress: run }] });
 
 export default function Settings() {
-  const { prefs, updatePrefs, mode, signOut, deleteAccount, premium, xp, uid, premiumTickets } = useApp();
+  const { prefs, updatePrefs, mode, signOut, signOutAll, deleteAccount, premium, xp, uid, premiumTickets, records } = useApp();
   const c = useColors();
   const look = useProfileLook();
   const [notice, setNotice] = useState("");
   const [membership, setMembership] = useState(false);
   const [intro, setIntro] = useState(false);
 
-  const toggleReminder = async (on: boolean) => {
-    if (on && !notificationsSupported) {
+  /** 알림을 켤 수 있는지 (권한이 없으면 안내) */
+  const canNotify = async () => {
+    if (!notificationsSupported) {
       setNotice(Platform.OS === "web" ? "웹에서는 알림을 보낼 수 없어요." : "Expo Go(안드로이드)에서는 알림을 시험할 수 없어요. 실제 설치한 앱에서는 작동해요.");
-      updatePrefs({ reminderEnabled: true }).catch(() => {});
-      return;
+      return true;
     }
-    if (on && !(await requestNotificationPermission())) {
+    if (!(await requestNotificationPermission())) {
       setNotice("알림 권한이 꺼져 있어요. 휴대폰 설정에서 알림을 허용해 주세요.");
-      if (Platform.OS !== "web") Linking.openSettings().catch(() => {});
-      return;
+      Linking.openSettings().catch(() => {});
+      return false;
     }
     setNotice("");
-    updatePrefs({ reminderEnabled: on }).catch(() => {});
+    return true;
   };
+  const toggleReminder = async (on: boolean) => {
+    if (on && !(await canNotify())) return;
+    updatePrefs({ reminderEnabled: on }).catch((e) => setNotice(authErrorMessage(e)));
+  };
+
+  // 알림 골라 받기: 먼저 이 휴대폰 값을 보여 주고, 회원이면 계정에 저장된 값으로 맞춤
+  const [off, setOff] = useState<NotifyKind[]>([]);
+  useEffect(() => {
+    let alive = true;
+    readNotifyOff().then((v) => alive && setOff(v));
+    if (mode === "user") loadNotifyOff().then((v) => alive && setOff(v)).catch(() => {});
+    return () => { alive = false; };
+  }, [mode]);
+  const toggleKind = async (kind: NotifyKind, on: boolean) => {
+    if (on && !(await canNotify())) return;
+    const before = off;
+    setOff(on ? off.filter((k) => k !== kind) : [...off, kind]);
+    try {
+      await setNotifyOff(kind, !on, mode === "user");
+      if (kind === "review") await rescheduleReminders(prefs, records);
+    } catch (e) {
+      setOff(before);
+      setNotice(authErrorMessage(e));
+    }
+  };
+  const kinds = NOTIFY_KINDS.filter((k) => mode === "user" || !k.member);
+  const alarmTime = prefs.reminderEnabled || !off.includes("review");
 
   const interestNames = prefs.interests.map(interestName);
 
@@ -182,14 +211,31 @@ export default function Settings() {
             options={[{ value: "0", label: "전체" }, { value: "1", label: "Lv.1 기초" }, { value: "2", label: "Lv.2 중급" }, { value: "3", label: "Lv.3 심화" }]}
           />
         </View>
-        <Item label="공부 시간" sub={`${premium ? "뽑공 Plus" : "무료"} · 최대 ${premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN}분`} right={<Minutes value={studyMinutesFor(prefs.studyMinutes, premium)} min={1} max={premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN} onChange={(v) => updatePrefs({ studyMinutes: v })} />} />
+        <Item label="공부 시간" sub={`${premium ? "뽑공 Plus" : "무료"} · 최대 ${premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN}분`} right={<Minutes value={studyMinutesFor(prefs.studyMinutes, premium)} min={1} max={premium ? PREMIUM_MAX_STUDY_MIN : FREE_MAX_STUDY_MIN} onChange={(v) => updatePrefs({ studyMinutes: v })} />} last />
+      </Section>
+
+      {homeWidgetSupported && (
+        <Section title="홈 화면 위젯">
+          <Item label="위젯 추가" onPress={() => { if (!pinHomeWidget()) showDialog({ title: "위젯 추가", message: "홈 화면을 길게 눌러 위젯 목록에서 뽑공을 골라 주세요." }); }} last />
+        </Section>
+      )}
+
+      <Section title="알림">
         <Item
-          label="공부 알림"
-          right={<Switch accessibilityLabel="공부 알림" value={prefs.reminderEnabled} onValueChange={toggleReminder} trackColor={{ true: c.accent, false: c.line2 }} thumbColor={c.paper} />}
-          last={!prefs.reminderEnabled}
+          label="공부"
+          right={<Switch accessibilityLabel="공부 알림" value={prefs.reminderEnabled} onValueChange={toggleReminder} trackColor={{ true: c.accent, false: c.line2 }} thumbColor="#ffffff" />}
         />
-        {prefs.reminderEnabled && (
-          <View style={{ paddingVertical: 14 }}>
+        {kinds.map((k, i) => (
+          <Item
+            key={k.id}
+            label={k.label}
+            right={<Switch accessibilityLabel={`${k.label} 알림`} value={!off.includes(k.id)} onValueChange={(on) => toggleKind(k.id, on)} trackColor={{ true: c.accent, false: c.line2 }} thumbColor="#ffffff" />}
+            last={i === kinds.length - 1 && !alarmTime}
+          />
+        ))}
+        {alarmTime && (
+          <View style={{ paddingVertical: 14, gap: 10 }}>
+            <T size={16} weight="semibold">공부 · 복습 알림 시간</T>
             <TimeStepper value={prefs.reminderTime} onChange={(v) => updatePrefs({ reminderTime: v })} />
           </View>
         )}
@@ -230,9 +276,19 @@ export default function Settings() {
         <Item label="버전" right={<T color="muted">{Constants.expoConfig?.version ?? "-"}</T>} last />
       </Section>
 
+      {mode === "user" && mysqlAuth.hasPassword() && (
+        <Section title="계정">
+          <Item label="비밀번호 바꾸기" onPress={() => router.push("/change-password")} last />
+        </Section>
+      )}
+
       <View style={{ gap: 6, marginTop: 4 }}>
         {mode === "user" && (
           <Btn title="로그아웃" onPress={() => confirm("로그아웃", "이 휴대폰에서 로그아웃할까요? 기록은 계정에 남아 있어요.", "로그아웃", signOut)} />
+        )}
+        {mode === "user" && (
+          <Btn title="모든 기기에서 로그아웃" variant="ghost" onPress={() => confirm("모든 기기에서 로그아웃", "이 휴대폰과 다른 기기에서 모두 로그아웃할까요?", "로그아웃",
+            () => { signOutAll().catch((e) => showDialog({ title: "로그아웃하지 못했어요", message: authErrorMessage(e), buttons: [{ text: "확인" }] })); })} />
         )}
         <Btn
           title={mode === "user" ? "회원 탈퇴" : "둘러보기 데이터 지우기"}

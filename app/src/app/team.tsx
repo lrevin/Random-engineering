@@ -1,19 +1,34 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { FriendAvatar } from "@/components/FriendAvatar";
 import { Icon } from "@/components/Icon";
+import { Avatar } from "@/components/ProfileLook";
 import { SectionTitle } from "@/components/StatTile";
-import { Badge, Btn, Card, Chip, Row, Screen, T, tap } from "@/components/ui";
+import { Badge, Btn, Card, Row, Screen, T, tap } from "@/components/ui";
 import { useApp } from "@/lib/app-state";
+import { FREE_AVATARS, useProfileLook, type AvatarId } from "@/lib/profile-look";
 import { weekXp } from "@/lib/report";
 import { getFriends, socialEnabled, type Friend } from "@/lib/social";
 import {
-  TEAM_GOAL_PER_MEMBER, TEAM_MAX, TEAM_MIN, TEAM_REWARD, claimTeamReward, createTeam, getTeam, inviteFriends, leaveTeam, previewTeam, respondInvite,
-  teamMessage, type TeamMode, type TeamState,
+  TEAM_MAX, TEAM_MIN, TEAM_MIN_CONTRIBUTION, claimTeamReward, createTeam, getTeam, inviteFriends, leaveTeam, previewTeam, respondInvite,
+  teamMessage, type TeamMember, type TeamMode, type TeamState,
 } from "@/lib/team";
-import { inset, radius, useColors } from "@/theme";
+import { radius, shadow, useColors } from "@/theme";
 
-const short = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const short = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
+/** 팀원 그림: 나는 내가 고른 캐릭터. 다른 팀원이 고른 캐릭터는 서버가 알려 주지 않아 무료 캐릭터를 겹치지 않게 정해 줌 */
+function teamAvatars(members: TeamMember[], mine: AvatarId): AvatarId[] {
+  const used = new Set<AvatarId>([mine]);
+  return members.map((m) => {
+    if (m.me) return mine;
+    let i = [...(m.uid ?? m.nickname)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % FREE_AVATARS.length;
+    while (used.has(FREE_AVATARS[i])) i = (i + 1) % FREE_AVATARS.length;
+    used.add(FREE_AVATARS[i]);
+    return FREE_AVATARS[i];
+  });
+}
 
 /** 스터디 팀: 2~4명 (주제 상관없음). 친구를 먼저 모으고 빈자리는 랜덤으로 채우거나, 친구끼리만. 주간 목표를 채우면 보상 */
 export default function Team() {
@@ -26,6 +41,8 @@ export default function Team() {
   const [friends, setFriends] = useState<Friend[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [previewMode, setPreviewMode] = useState<TeamMode | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const look = useProfileLook();
   const myWeekXp = useMemo(() => weekXp(records), [records]);
 
   const load = useCallback(async () => {
@@ -44,7 +61,7 @@ export default function Team() {
   /** 둘러보기에서는 예시 팀으로 */
   const start = (m: TeamMode) => {
     if (!member) { tap(); setPreviewMode(m); return; }
-    void act(() => createTeam(m), m === "friends" ? "친구끼리 팀을 꾸렸어요." : "팀에 들어갔어요. 빈자리는 다른 사람이 들어오면 채워져요.");
+    void act(() => createTeam(m), m === "friends" ? "친구끼리 팀을 꾸렸어요." : "팀에 들어갔어요.");
   };
 
   const header = (
@@ -73,49 +90,66 @@ export default function Team() {
   const waitingLeader = s.invites.incoming.find((i) => i.status === "accepted");
   const room = team ? TEAM_MAX - team.members.length : TEAM_MAX - 1;
   const canInvite = room - open;
+  const avatars = team ? teamAvatars(team.members, look.avatar) : [];
+  const me = team?.members.find((m) => m.me);
 
-  /** 친구 고르기 + 초대 (팀 꾸리기 전 · 팀에 빈자리가 있을 때) */
-  const invitePanel = s.preview ? (
-    <T size={13} color="muted">로그인하면 친구 UID로 최대 {TEAM_MAX - 1}명까지 초대할 수 있어요.</T>
-  ) : (
-    <View style={{ gap: 10 }}>
-      {outgoing.map((inv) => (
-        <Row key={inv.id} gap={8} style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-          <T size={15} style={{ flex: 1 }}>{inv.nickname}</T>
-          <Badge label={{ pending: "응답 기다리는 중", accepted: "같이 해요", declined: "거절했어요" }[inv.status]} tone={inv.status === "accepted" ? "accent" : "outline"} />
-          {inv.status !== "declined" && <Pressable onPress={() => act(() => respondInvite(inv.id, "cancel"))} hitSlop={8}><T size={13} color="muted">취소</T></Pressable>}
-        </Row>
-      ))}
-      {canInvite > 0 ? (
-        friends.length ? (
-          <>
-            <Row gap={8}>
-              {friends.filter((f) => !outgoing.some((o) => o.uid === f.uid && o.status !== "declined")).map((f) => (
-                <Chip key={f.uid} label={f.nickname} selected={picked.includes(f.uid)}
-                  disabled={!picked.includes(f.uid) && picked.length >= canInvite}
-                  onPress={() => setPicked((p) => (p.includes(f.uid) ? p.filter((x) => x !== f.uid) : [...p, f.uid]))} />
-              ))}
-            </Row>
-            <Btn title={picked.length ? `${picked.length}명에게 초대 보내기` : `초대할 친구를 골라 주세요 (최대 ${canInvite}명)`} size="sm" variant="primary" disabled={!picked.length || busy}
-              icon={<Icon name="mail" size={18} />} onPress={() => act(() => inviteFriends(picked), "초대를 보냈어요.")} />
-          </>
-        ) : (
-          <Btn title="친구 추가하러 가기" size="sm" icon={<Icon name="handshake" size={18} />} onPress={() => router.push("/friends")} />
-        )
-      ) : null}
-    </View>
+  const openInvite = () => { setNotice(""); setPicked([]); setInviting(true); };
+  // 이미 우리 팀이거나 초대 중인 친구는 뺌
+  const candidates = friends.filter((f) => !team?.members.some((m) => m.uid === f.uid) && !outgoing.some((o) => o.uid === f.uid && o.status !== "declined"));
+  /** 친구 초대 창 (팀 꾸리기 전 · 팀에 빈자리가 있을 때) */
+  const inviteSheet = (
+    <Modal visible={inviting} transparent animationType="fade" onRequestClose={() => setInviting(false)} statusBarTranslucent>
+      <Pressable onPress={() => setInviting(false)} style={{ flex: 1, backgroundColor: "rgba(10,14,26,0.55)", justifyContent: "center", padding: 20 }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: c.paper, borderRadius: radius.lg, padding: 22, gap: 14, borderTopWidth: 5, borderTopColor: c.gold, maxWidth: 400, maxHeight: "80%", width: "100%", alignSelf: "center", ...shadow(c, 3) }}>
+          <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+            <T size={20} weight="bold">친구 초대하기</T>
+            <Pressable onPress={() => setInviting(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="닫기">
+              <Icon name="close" size={22} color={c.muted} />
+            </Pressable>
+          </Row>
+          {notice ? <T size={14} color="accent" weight="semibold">{notice}</T> : null}
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+            {outgoing.map((inv) => (
+              <Row key={inv.id} gap={10} style={{ flexWrap: "nowrap", paddingHorizontal: 12, paddingVertical: 6 }}>
+                <FriendAvatar name={inv.nickname} uid={inv.uid ?? inv.id} size={40} />
+                <View style={{ flex: 1 }}>
+                  <T size={15} weight="semibold" numberOfLines={1}>{inv.nickname}</T>
+                  <T size={12} color={inv.status === "accepted" ? "success" : "muted"}>{{ pending: "응답 기다리는 중", accepted: "같이 해요", declined: "거절했어요" }[inv.status]}</T>
+                </View>
+                {inv.status !== "declined" && <Pressable disabled={busy} onPress={() => act(() => respondInvite(inv.id, "cancel"))} hitSlop={12} accessibilityRole="button"><T size={13} color="muted">취소</T></Pressable>}
+              </Row>
+            ))}
+            {canInvite > 0 && candidates.map((f) => {
+              const on = picked.includes(f.uid), off = !on && picked.length >= canInvite;
+              return (
+                <Pressable key={f.uid} disabled={off} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={f.nickname}
+                  onPress={() => { tap(); setPicked((p) => (on ? p.filter((x) => x !== f.uid) : [...p, f.uid])); }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1.5,
+                    borderColor: on ? c.accent : c.line, backgroundColor: on ? c.accentSoft : c.paper, opacity: off ? 0.45 : 1 }}>
+                  <FriendAvatar name={f.nickname} uid={f.uid} size={40} online={f.online} />
+                  <T size={15} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{f.nickname}</T>
+                  <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 1.5, borderColor: c.line2, backgroundColor: on ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
+                    {on ? <Icon name="check" size={16} color={c.accentInk} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {canInvite > 0 && candidates.length ? (
+            <Btn title={picked.length ? `${picked.length}명 초대하기` : "초대하기"} variant="accent" disabled={!picked.length || busy} onPress={() => act(() => inviteFriends(picked), "초대를 보냈어요.")} />
+          ) : canInvite > 0 ? (
+            <Btn title="친구 추가하러 가기" onPress={() => { setInviting(false); router.push("/friends"); }} />
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 
   return (
     <Screen scroll>
       {header}
-      <T size={14} color="ink2">{TEAM_MIN}~{TEAM_MAX}명이 한 팀이 돼요. 공부 주제는 서로 달라도 괜찮아요. 이번 주 팀원 XP를 모아 주간 목표를 채우면 다 같이 보상을 받아요.</T>
-      {s.preview ? (
-        <Card style={{ gap: 4, borderColor: c.gold, backgroundColor: c.goldSoft }}>
-          <T size={14} weight="bold">미리 보기</T>
-          <T size={13} color="ink2">둘러보기에서는 예시 팀원으로 화면만 볼 수 있어요. 로그인하면 친구 · 다른 사람과 진짜 팀을 꾸리고 보상도 받아요.</T>
-        </Card>
-      ) : null}
+      {s.preview ? null : inviteSheet}
+      {s.preview ? <Row><Badge label="미리 보기" /></Row> : null}
       {notice ? <T color="accent" weight="semibold">{notice}</T> : null}
 
       {!team ? (
@@ -123,7 +157,6 @@ export default function Team() {
           {waitingLeader ? (
             <Card style={{ gap: 6 }}>
               <T size={15} weight="bold">{waitingLeader.nickname}님 팀에 같이 가기로 했어요</T>
-              <T size={13} color="ink2">{waitingLeader.nickname}님이 팀을 시작하면 같은 팀으로 들어가요.</T>
               <Btn title="같이 가기 취소" size="sm" onPress={() => act(() => respondInvite(waitingLeader.id, "decline"))} />
             </Card>
           ) : null}
@@ -140,13 +173,9 @@ export default function Team() {
 
           {!waitingLeader ? (
             <>
-              <SectionTitle title="1. 같이 할 친구 모으기 (선택)" />
-              <Card style={{ gap: 10 }}>
-                <T size={13} color="ink2">먼저 함께하고 싶은 친구를 초대하세요. 수락한 친구와 같은 팀이 돼요.</T>
-                {invitePanel}
-              </Card>
+              {s.preview ? null : <Btn title={open ? `친구 초대하기 · 초대 ${open}명` : "친구 초대하기"} onPress={openInvite} />}
 
-              <SectionTitle title="2. 팀 시작하기" />
+              <SectionTitle title="팀 시작하기" />
               <Pressable onPress={() => start("open")} disabled={busy} accessibilityRole="button" accessibilityLabel="빈자리는 랜덤으로 채우기"
                 style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
                 <Card style={{ gap: 6 }}>
@@ -154,7 +183,7 @@ export default function Team() {
                     <Icon name="dice" size={40} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <T size={17} weight="bold">빈자리는 랜덤으로 채우기</T>
-                      <T size={13} color="ink2">{accepted ? `나 + 친구 ${accepted}명이 같이 들어가고, ` : ""}남은 자리는 다른 사람이 들어와요. 혼자 시작해도 돼요.</T>
+                      {accepted ? <T size={13} color="ink2">나 + 친구 {accepted}명</T> : null}
                     </View>
                   </Row>
                 </Card>
@@ -166,7 +195,7 @@ export default function Team() {
                     <Icon name="handshake" size={40} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <T size={17} weight="bold">친구끼리만</T>
-                      <T size={13} color="ink2">{member && accepted < 1 ? "초대를 수락한 친구가 1명 이상 있어야 해요." : `모르는 사람은 들어오지 않아요. 나중에 친구를 더 초대할 수 있어요 (최대 ${TEAM_MAX}명).`}</T>
+                      {member && accepted < 1 ? <T size={13} color="ink2">수락한 친구가 필요해요</T> : null}
                     </View>
                   </Row>
                 </Card>
@@ -176,73 +205,69 @@ export default function Team() {
         </>
       ) : (
         <>
-          {/* 팀원 */}
-          <Card style={{ gap: 12 }}>
-            <Row style={{ justifyContent: "space-between" }}>
-              <T size={17} weight="bold">우리 팀 {team.members.length}/{TEAM_MAX}</T>
-              <Badge label={team.mode === "friends" ? "친구끼리 팀" : "빈자리 채우는 팀"} tone={team.mode === "friends" ? "navy" : "plain"} />
-            </Row>
-            {Array.from({ length: TEAM_MAX }, (_, i) => team.members[i] ?? null).map((m, i) => (
-              <Row key={i} gap={10} style={{ flexWrap: "nowrap", paddingVertical: 4 }}>
-                <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: m ? (m.me ? c.accentSoft : c.chip) : "transparent",
-                  borderWidth: m ? 0 : 1.5, borderColor: c.line2, borderStyle: "dashed" }}>
-                  {m ? <T size={15} weight="bold">{m.nickname.slice(0, 1)}</T> : <T size={18} color="muted">+</T>}
-                </View>
-                {m ? (
-                  <>
-                    <View style={{ flex: 1 }}>
-                      <Row gap={6}>
-                        <T size={15} weight="semibold">{m.nickname}{m.me ? " (나)" : ""}</T>
-                        {m.leader ? <Icon name="crown" size={16} /> : null}
-                      </Row>
-                      <T size={12} color="muted">이번 주 {m.weekXp} XP{m.claimed ? " · 보상 받음" : ""}</T>
-                    </View>
-                  </>
+          {/* 우리 팀: 언덕 위에 모인 팀원 */}
+          <View style={{ height: 188, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.line, backgroundColor: c.goldSoft,
+            experimental_backgroundImage: `linear-gradient(180deg, ${c.accentSoft} 0%, ${c.goldSoft} 100%)`, padding: 18, gap: 18, ...shadow(c, 1) }}>
+            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76 }}><Svg width="100%" height={76} viewBox="0 0 340 76" preserveAspectRatio="none">
+              <Path d="M0 4 C90 -6 190 8 270 36 L340 60 V76 H0 Z" fill={c.accent} opacity={0.2} />
+              <Path d="M10 76 C30 36 110 24 180 26 C250 28 300 40 340 48 V76 Z" fill={c.accent} opacity={0.28} />
+            </Svg></View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <T size={16} weight="bold">우리 팀   {team.members.length} / {TEAM_MAX}</T>
+              <T size={13} color="ink2">{team.mode === "friends" ? "친구끼리" : "빈자리 자동 매칭"}</T>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-around" }}>
+              {Array.from({ length: TEAM_MAX }, (_, i) => {
+                const m = team.members[i];
+                return m ? (
+                  <View key={i} accessible accessibilityLabel={m.nickname} style={{ borderRadius: 40, ...shadow(c, 2) }}><Avatar id={avatars[i]} name={m.nickname} size={62} /></View>
                 ) : (
-                  <T size={14} color="muted" style={{ flex: 1 }}>{team.mode === "open" ? "빈자리 · 다른 사람이 들어오면 채워져요" : "빈자리 · 친구를 초대할 수 있어요"}</T>
-                )}
-              </Row>
-            ))}
-            {team.members.length < TEAM_MIN ? <T size={13} color="accent" weight="semibold">팀원이 {TEAM_MIN}명 이상이 되면 주간 목표가 시작돼요.</T> : null}
-          </Card>
+                  <View key={i} accessible accessibilityLabel="빈자리" style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.muted, backgroundColor: c.paper + "99", alignItems: "center", justifyContent: "center" }}>
+                    <T size={20} color="ink2" style={{ lineHeight: 26 }}>+</T>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
 
           {/* 주간 목표 */}
-          <Card style={{ gap: 10 }}>
+          <Card style={{ gap: 12 }}>
             <Row style={{ justifyContent: "space-between" }}>
               <T size={17} weight="bold">이번 주 팀 목표</T>
-              <T size={12} color="muted">{short(s.week.start)} ~ {short(s.week.end)}</T>
+              <T size={13} color="muted">{short(s.week.start)} – {short(s.week.end)}</T>
             </Row>
-            <T size={13} color="ink2">팀원 XP 합 {team.progress.goal} XP (한 명당 {TEAM_GOAL_PER_MEMBER}) · 공부 · 스피드 퀴즈 · 보스전 XP가 모두 들어가요.</T>
-            <View style={{ height: 16, borderRadius: 8, backgroundColor: c.chip, overflow: "hidden", ...inset(c) }}>
-              <View style={{ width: `${Math.min(100, (team.progress.total / team.progress.goal) * 100)}%`, height: "100%", backgroundColor: team.progress.done ? c.success : c.accent,
-                ...(c.grad.accent && !team.progress.done ? { experimental_backgroundImage: c.grad.accent } : null) }} />
-            </View>
             <Row style={{ justifyContent: "space-between" }}>
-              <T size={15} weight="bold">{team.progress.total} / {team.progress.goal} XP</T>
-              <Row gap={10}>
-                <Row gap={4}><Icon name="gear" size={18} /><T size={14} weight="semibold">{TEAM_REWARD.gears}</T></Row>
-                <Row gap={4}><Icon name="bolt" size={18} /><T size={14} weight="semibold">{TEAM_REWARD.xp} XP</T></Row>
-              </Row>
+              {team.progress.done ? <T size={28} weight="bold" color="accent">완료</T> : <T size={28} weight="bold">{team.progress.total}<T size={14} weight="semibold" color="ink2">  / {team.progress.goal} XP</T></T>}
+              {!team.progress.active ? (
+                <View style={{ backgroundColor: c.accentSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+                  <T size={12} weight="bold" color="accent">{TEAM_MIN}명부터 시작</T>
+                </View>
+              ) : null}
             </Row>
-            {team.members.find((m) => m.me)?.claimed ? (
-              <T size={14} color="success" weight="semibold">이번 주 보상을 받았어요. 다음 주 월요일에 새 목표가 시작돼요.</T>
-            ) : team.canClaim ? (
-              <Btn title={`보상 받기 · 톱니바퀴 ${TEAM_REWARD.gears} · ${TEAM_REWARD.xp} XP`} variant="accent" icon={<Icon name="chest" size={20} />} loading={busy} onPress={() => act(claimTeamReward, "보상을 받았어요!")} />
-            ) : (
-              <T size={12} color="muted">{team.progress.done ? "이번 주에 공부해서 XP를 얻은 팀원만 받을 수 있어요." : s.preview ? "미리 보기에서는 보상을 받을 수 없어요." : "목표를 채우면 이번 주에 XP를 얻은 팀원마다 보상을 받아요."}</T>
-            )}
+            <View style={{ height: 9, borderRadius: 5, backgroundColor: c.chip, overflow: "hidden" }}>
+              <View style={{ width: `${Math.min(100, (team.progress.total / team.progress.goal) * 100)}%`, height: "100%", borderRadius: 5, backgroundColor: c.accent, ...(c.grad.accent ? { experimental_backgroundImage: c.grad.accent } : null) }} />
+            </View>
+            <Btn variant="accent" loading={busy && team.canClaim} disabled={!team.canClaim}
+              title={me?.claimed ? "이번 주 보상 받음" : team.progress.done && !team.canClaim && !s.preview ? `내 XP ${TEAM_MIN_CONTRIBUTION}부터 보상` : `보상${team.canClaim ? " 받기" : ""} · 톱니바퀴 ${team.reward.gears} + ${team.reward.xp} XP`}
+              onPress={() => act(claimTeamReward, "보상을 받았어요!")} />
           </Card>
 
-          {/* 친구 더 초대 */}
-          {room > 0 && !s.preview ? (
-            <>
-              <SectionTitle title="친구 초대하기" />
-              <Card style={{ gap: 10 }}>
-                <T size={13} color="ink2">빈자리 {room}개 · 친구가 수락하면 바로 팀에 들어와요.</T>
-                {invitePanel}
-              </Card>
-            </>
-          ) : null}
+          {/* 팀원 기여도 + 친구 초대 */}
+          <Card style={{ gap: 12 }}>
+            <T size={17} weight="bold">이번 주 팀원 기여도</T>
+            {team.members.map((m, i) => (
+              <Row key={i} gap={10} style={{ flexWrap: "nowrap" }}>
+                <Avatar id={avatars[i]} name={m.nickname} size={34} />
+                <T size={15} numberOfLines={1} style={{ flex: 1 }}>{m.nickname}<T size={13} color="muted">{m.leader ? "  팀장" : ""}{m.me ? "  나" : ""}</T></T>
+                <T size={15} weight="bold">{m.weekXp} XP</T>
+              </Row>
+            ))}
+            {room > 0 && !s.preview ? (
+              <>
+                <Btn title={`친구 초대하기 · 빈자리 ${room}`} onPress={openInvite} />
+              </>
+            ) : null}
+          </Card>
 
           <Btn title="팀 나가기" variant="ghost" size="sm" onPress={() => (member ? act(leaveTeam, "팀에서 나왔어요.") : setPreviewMode(null))} />
         </>

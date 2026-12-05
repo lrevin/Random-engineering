@@ -5,6 +5,7 @@ import { topicById } from "@/data";
 import { useApp } from "@/lib/app-state";
 import { radius, useColors } from "@/theme";
 import { Icon } from "@/components/Icon";
+import { Explain } from "@/components/Explain";
 
 /** 오답 노트: 한 번의 퀴즈에서 틀린 문제와 정답·해설 */
 export default function WrongAnswers() {
@@ -43,7 +44,7 @@ export default function WrongAnswers() {
             <View style={{ backgroundColor: c.successSoft, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 6 }}>
               <T size={14} weight="semibold" color="success">정답: {w.answer}</T>
             </View>
-            <T size={14} color="ink2">{w.explain}</T>
+            <Explain topicId={r.topicId} q={w.q} text={w.explain} />
           </Card>
         ))
       )}

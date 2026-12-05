@@ -3,10 +3,12 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useApp } from "@/lib/app-state";
 import type { Prefs } from "@/lib/types";
 import { radius, raised, shadow, useColors } from "@/theme";
 import { Icon, TierIcon } from "./Icon";
 import { LevelPicker } from "./LevelPicker";
+import { showPremiumOnly } from "./PremiumNotice";
 import { Btn, T, tap } from "./ui";
 
 const SHORT: Record<Prefs["level"], string> = { 0: "전체", 1: "Lv.1", 2: "Lv.2", 3: "Lv.3" };
@@ -25,6 +27,7 @@ export function DrawOptionsButton({ level, onLevel, includeMastered, onIncludeMa
   large?: boolean;
 }) {
   const c = useColors();
+  const { premium } = useApp();
   const [open, setOpen] = useState(false);
   const summary = `난이도 ${SHORT[level]} · 관심 분야 ${interests.length}개 · 후보 ${candidates}개${includeMastered ? " · 많이 푼 주제 포함" : ""}`;
   const close = () => setOpen(false);
@@ -88,6 +91,14 @@ export function DrawOptionsButton({ level, onLevel, includeMastered, onIncludeMa
             onPress={() => { close(); router.push("/interests"); }}
           />
 
+          {/* 4) 주제 직접 찾기 (뽑공 Plus) */}
+          <OptionRow
+            icon={<Icon name="search" size={22} color={c.ink} />}
+            title="주제 직접 찾기"
+            right={premium ? <Ionicons name="chevron-forward" size={20} color={c.muted} /> : <Icon name="crown" size={24} />}
+            onPress={() => { if (!premium) { showPremiumOnly(); return; } close(); router.push("/search"); }}
+          />
+
           <Btn title="완료" variant="primary" size="md" onPress={close} />
           <View style={{ height: 8 }} />
         </SafeAreaView>
@@ -97,7 +108,7 @@ export function DrawOptionsButton({ level, onLevel, includeMastered, onIncludeMa
 }
 
 function OptionRow({ icon, title, sub, right, onPress, checked }: {
-  icon: React.ReactNode; title: string; sub: string; right: React.ReactNode; onPress: () => void; checked?: boolean;
+  icon: React.ReactNode; title: string; sub?: string; right: React.ReactNode; onPress: () => void; checked?: boolean;
 }) {
   const c = useColors();
   return (
@@ -115,7 +126,7 @@ function OptionRow({ icon, title, sub, right, onPress, checked }: {
       {icon}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={16} weight="semibold">{title}</T>
-        <T size={12} color="muted" numberOfLines={1}>{sub}</T>
+        {sub ? <T size={12} color="muted" numberOfLines={1}>{sub}</T> : null}
       </View>
       {right}
     </Pressable>

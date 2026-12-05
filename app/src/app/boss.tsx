@@ -1,17 +1,18 @@
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BOSS_RATIO, BossArt, bossImage, type BossMood } from "@/components/BossArt";
 import { Icon } from "@/components/Icon";
-import { ThemePreview } from "@/components/ThemePreview";
+import { ThemePreviewMini } from "@/components/ThemePreview";
 import { Btn, Row, T } from "@/components/ui";
 import { interestName } from "@/data";
 import { useApp } from "@/lib/app-state";
 import {
-  BOSS_HIT, BOSS_THEME, BOSS_THEME_ODDS_TEXT, MAX_MISSES, MAX_REWARD, PLAYER_HIT,
-  bossMessage, localBoss, serverBoss, type BossAnswer, type BossRun, type BossStatus,
+  BOSS_EVERY_DAYS, BOSS_HIT, BOSS_THEME, BOSS_THEME_ODDS_TEXT, MAX_MISSES, MAX_REWARD, PLAYER_HIT,
+  addDays, bossMessage, localBoss, serverBoss, type BossAnswer, type BossRun, type BossStatus,
 } from "@/lib/boss";
 import { addTheme } from "@/lib/skins";
 import { playBgm, sfx, stopBgm } from "@/lib/sfx";
@@ -39,6 +40,7 @@ function Bar({ value, max, color, grad, label }: { value: number; max: number; c
 
 /** 오답 보스전: 관심 분야 사람들이 많이 틀린 50문제. 맞히면 보스가 맞고, 틀리면 보스가 웃음 */
 export default function Boss() {
+  const focused = useIsFocused();
   const { mode, records, prefs, claimQuest, applyBattleXp, refreshWallet, refreshSpeedXp } = useApp();
   const member = mode === "user";
   // 보스 크기를 화면 높이에 맞춤: 보스 · 체력 · 문제 · 보기 · 다음 버튼이 스크롤 없이 한 화면에 들어오게
@@ -50,6 +52,8 @@ export default function Boss() {
   const [picked, setPicked] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  /** 시작 화면에서 보스가 쓸 수 있는 높이 */
+  const [bossArea, setBossArea] = useState(0);
   const [mood, setMood] = useState<BossMood>("idle");
   const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -199,60 +203,65 @@ export default function Boss() {
   if (!run) {
     const used = info?.run && info.run.status !== "issued";
     const resume = info?.run?.status === "issued";
+    const next = info ? addDays(info.week.end, 1) : "", nextDay = `${Number(next.slice(5, 7))}/${Number(next.slice(8))}`;
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: "#160409", experimental_backgroundImage: BG }} edges={["top", "bottom"]}>
-        <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
+        {focused && <StatusBar style="light" />}
+        {/* 보스가 남은 자리를 채워 스크롤 없이 한 화면에 들어옴 (아주 작은 폰 · 큰 글씨에서만 스크롤) */}
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 18, paddingTop: 12, gap: 10 }}>
           <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
             <T size={24} weight="bold" style={{ color: INK }}>오답 보스전</T>
             {close}
           </Row>
-          {bossView(Math.round(Math.max(150, Math.min(280, height * 0.27))))}
+          <View style={{ flexGrow: 1, minHeight: 130 }} onLayout={(e) => setBossArea(e.nativeEvent.layout.height)}>
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+              {bossArea ? bossView(Math.round(Math.min(290, (bossArea - 14) / BOSS_RATIO))) : null}
+            </View>
+          </View>
           {info?.interests.length ? (
             <Row gap={6} style={{ justifyContent: "center" }}>
               {info.interests.slice(0, 4).map((id) => (
-                <View key={id} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: PANEL, borderWidth: 1, borderColor: LINE }}>
-                  <T size={12} weight="semibold" style={{ color: INK }}>{interestName(id)}</T>
+                <View key={id} style={{ paddingHorizontal: 9, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: PANEL, borderWidth: 1, borderColor: LINE }}>
+                  <T size={11} weight="semibold" style={{ color: INK }}>{interestName(id)}</T>
                 </View>
               ))}
             </Row>
           ) : null}
           {/* 얻을 수 있는 보상 */}
-          <View style={{ gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: PANEL, borderWidth: 1, borderColor: LINE }}>
-            <T size={15} weight="bold" style={{ color: INK }}>처치 보상</T>
-            <Row gap={10} style={{ flexWrap: "nowrap" }}>
+          <View style={{ gap: 8, padding: 12, borderRadius: radius.lg, backgroundColor: PANEL, borderWidth: 1, borderColor: LINE }}>
+            <T size={14} weight="bold" style={{ color: INK }}>처치 보상</T>
+            <Row gap={8} style={{ flexWrap: "nowrap" }}>
               {[
                 { icon: "gear" as const, value: `최대 ${MAX_REWARD.gears}`, label: "톱니바퀴" },
                 { icon: "bolt" as const, value: `최대 ${MAX_REWARD.xp}`, label: "XP" },
               ].map((r) => (
-                <View key={r.label} style={{ flex: 1, alignItems: "center", gap: 4, paddingVertical: 12, borderRadius: radius.md, backgroundColor: "rgba(0,0,0,0.3)" }}>
-                  <Icon name={r.icon} size={30} />
-                  <T size={18} weight="bold" style={{ color: INK }}>{r.value}</T>
-                  <T size={12} style={{ color: SUB }}>{r.label}</T>
+                <View key={r.label} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 8, borderRadius: radius.md, backgroundColor: "rgba(0,0,0,0.3)" }}>
+                  <Icon name={r.icon} size={24} />
+                  <View>
+                    <T size={15} weight="bold" style={{ color: INK, lineHeight: 20 }}>{r.value}</T>
+                    <T size={11} style={{ color: SUB, lineHeight: 15 }}>{r.label}</T>
+                  </View>
                 </View>
               ))}
             </Row>
-            <View style={{ gap: 8, padding: 10, borderRadius: radius.md, backgroundColor: "#2a0f1c",
+            <View style={{ gap: 6, padding: 8, borderRadius: radius.md, backgroundColor: "#2a0f1c",
               experimental_backgroundImage: "linear-gradient(135deg, rgba(255,179,92,0.35) 0%, rgba(255,77,94,0.3) 45%, rgba(155,27,106,0.35) 100%)" }}>
               <Row style={{ justifyContent: "space-between" }}>
-                <Row gap={6}><Icon name="crown" size={20} /><T size={14} weight="bold" style={{ color: INK }}>한정 테마 · 블러드 이클립스</T></Row>
+                <Row gap={6}><Icon name="crown" size={18} /><T size={13} weight="bold" style={{ color: INK }}>한정 테마 · 블러드 이클립스</T></Row>
                 <T size={13} weight="bold" style={{ color: "#ffd34d" }}>{BOSS_THEME_ODDS_TEXT}</T>
               </Row>
-              <ThemePreview p={paletteFor(BOSS_THEME, null)} />
+              <View style={{ height: 72 }}><ThemePreviewMini p={paletteFor(BOSS_THEME, null)} /></View>
             </View>
           </View>
-          {notice ? <T size={14} weight="semibold" center style={{ color: "#ff9a8a" }}>{notice}</T> : null}
+          {notice ? <T size={13} weight="semibold" center style={{ color: "#ff9a8a" }}>{notice}</T> : null}
           {!info && !notice ? <ActivityIndicator color="#ff5a4a" /> : null}
-          {info && used ? (
-            <T size={14} weight="semibold" center style={{ color: "#ffd34d" }}>
-              이번 주 보스전은 이미 했어요{info.run?.status === "cleared" ? " (처치 성공)" : ""}. 다음 주 월요일에 새 보스가 나타나요.
-            </T>
-          ) : null}
         </ScrollView>
-        {/* 시작 버튼은 화면 아래에 고정 (작은 폰에서도 스크롤 없이 바로 누름) */}
+        {/* 시작 버튼은 화면 아래에 고정 */}
         {info ? (
-          <View style={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: 8, gap: 6 }}>
-            {!used ? <Btn title={resume ? "이어서 싸우기" : "보스에게 도전하기"} variant="accent" size="lg" loading={busy} icon={<Icon name="swords" size={22} />} onPress={begin} /> : null}
-            <T size={12} center style={{ color: SUB }}>{info.week.start.slice(5).replace("-", "/")} ~ {info.week.end.slice(5).replace("-", "/")} 보스</T>
+          <View style={{ paddingHorizontal: 18, paddingTop: 10, paddingBottom: 8, gap: 4 }}>
+            <Btn title={used ? `${nextDay}부터 다시 도전` : resume ? "이어서 싸우기" : "보스에게 도전하기"} variant="accent" disabled={!!used} loading={busy}
+              icon={used ? undefined : <Icon name="swords" size={20} />} onPress={begin} style={{ paddingVertical: 13 }} />
+            <T size={12} center style={{ color: SUB }}>{BOSS_EVERY_DAYS}일에 한 번 도전</T>
           </View>
         ) : null}
       </SafeAreaView>
@@ -264,12 +273,13 @@ export default function Boss() {
     const won = run.status === "cleared";
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: "#160409", experimental_backgroundImage: BG }} edges={["top", "bottom"]}>
+        {focused && <StatusBar style="light" />}
         <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
           <Row style={{ justifyContent: "flex-end" }}>{close}</Row>
           <BossArt size={Math.round(Math.max(150, Math.min(250, height * 0.25)))} mood={won ? "down" : "laugh"} />
           <T size={28} weight="bold" center style={{ color: INK }}>{won ? "보스 처치!" : "보스가 버텼어요"}</T>
           <T size={14} center style={{ color: SUB }}>
-            {won ? `체력 ${run.playerHp}을 남기고 이겼어요.` : `${run.position}문제까지 버텼어요. 틀린 문제를 복습하고 다음 주에 다시 도전해요.`}
+            {won ? `체력 ${run.playerHp}을 남기고 이겼어요.` : `${run.position}문제까지 버텼어요. 틀린 문제를 복습하고 다시 도전해요.`}
           </T>
           {won && run.reward ? (
             <View style={{ gap: 10, padding: 16, borderRadius: radius.lg, backgroundColor: PANEL, borderWidth: 1, borderColor: LINE, alignItems: "center" }}>
@@ -304,6 +314,7 @@ export default function Boss() {
   const next = () => { setRun(last); setLast(null); setPicked(null); };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#160409", experimental_backgroundImage: BG }} edges={["top", "bottom"]}>
+      {focused && <StatusBar style="light" />}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, gap: 8, flexGrow: 1 }}>
         <Row style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
           {close}

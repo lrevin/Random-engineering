@@ -9,9 +9,8 @@ import { TierBadge } from "@/components/Rank";
 import { Chip, FONT, Row, Screen, T, tap } from "@/components/ui";
 import { categoryById, CERTS, DOMAINS, LEVEL_NAMES, TOPICS, type LevelNum, type Topic } from "@/data";
 import { useApp } from "@/lib/app-state";
-import { studyMinutesFor } from "@/lib/economy";
 import { subjectTopics } from "@/lib/exam";
-import { prefetchQuiz } from "@/lib/quiz";
+import { useStartTopic } from "@/lib/start-topic";
 import { domainMastery } from "@/lib/rank";
 import { MAX_FONT_SCALE, useScale } from "@/lib/responsive";
 import { fmtDate } from "@/lib/stats";
@@ -32,7 +31,7 @@ const STEP = 2;
  * 공부한 주제를 칠해 나감. 주제를 누르면 설명과 내 기록을 보여 줌.
  */
 export default function Roadmap() {
-  const { records, prefs, premium, active, setActive } = useApp();
+  const { records, prefs, premium } = useApp();
   const c = useColors();
 
   // 고를 수 있는 것: 내 관심 분야 → 준비 중인 자격증 → 나머지 분야
@@ -85,20 +84,7 @@ export default function Roadmap() {
   }, [shown, sections.length]);
 
   /** 프리미엄: 로드맵에서 고른 주제로 바로 공부 시작 */
-  const startTopic = (t: Topic) => {
-    if (active) {
-      showDialog({ icon: "hourglass", title: "진행 중인 주제가 있어요", message: "먼저 끝내거나 그만둔 뒤 시작할 수 있어요." });
-      return;
-    }
-    const min = studyMinutesFor(prefs.studyMinutes, premium);
-    prefetchQuiz(t);
-    setActive({
-      topicId: t.id, stage: "study", memo: "",
-      studyTotal: min * 60, studyLeft: min * 60, studyUsed: 0,
-      quizOnly: false, quiz: null, result: null, startedAt: new Date().toISOString(), endAt: null,
-    });
-    router.replace("/study");
-  };
+  const startTopic = useStartTopic();
 
   // 세부 분야 칸은 따로 그려 두고 다시 그리지 않도록, 누를 때 쓰는 함수는 늘 같은 것을 넘김
   const openRef = useRef<(t: Topic) => void>(() => {});

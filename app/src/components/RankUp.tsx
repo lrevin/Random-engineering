@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { sfx } from "@/lib/sfx";
 import { Animated, Easing, Modal, Platform, View } from "react-native";
@@ -96,6 +97,7 @@ function Scene({ scene, last, onNext }: { scene: RankUpScene; last: boolean; onN
 
   return (
     <Animated.View style={{ flex: 1, backgroundColor: "#0e1424", alignItems: "center", justifyContent: "center", padding: 28, opacity: v.bg }}>
+      <StatusBar style="light" />
       {/* 색종이 */}
       {PIECES.map((p, k) => (
         <Animated.View
